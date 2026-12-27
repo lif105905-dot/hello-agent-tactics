@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+:root {
+  --bg-deep: #070b16;
+  --bg-panel: #0e1628;
+  --bg-card: #141f38;
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --accent-cyan: #22d3ee;
+  --accent-amber: #f59e0b;
+  --accent-emerald: #10b981;
+  --accent-violet: #a78bfa;
+  --accent-rose: #fb7185;
+}
+
+body {
+  font-family: "Inter", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  background: radial-gradient(circle at 50% 0%, #111c38 0%, #070b16 62%);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+code, pre, .font-mono {
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.5);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.45);
+}
+
+@keyframes pulse-gold {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.7), 0 0 18px rgba(245, 158, 11, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.95), 0 0 26px rgba(245, 158, 11, 0.65);
+  }
+}
+
+.pair-gold-glow {
+  animation: pulse-gold 1.6s ease-in-out infinite;
+}
