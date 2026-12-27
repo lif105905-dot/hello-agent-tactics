@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { GLOSSARY_ENTRIES } from '../../data/glossary';
 import { assembleUnitPrompt } from '../../data/promptAssembler';
 import { PROMPT_COMMANDS } from '../../data/promptCommands';
+import { getPrimaryOriginTrait, ORIGIN_TRAITS } from '../../data/traits';
 import { UNIT_LIST, UNITS } from '../../data/units';
 import { WAVES } from '../../data/waves';
-import { BoardUnitInstance } from '../../types/game';
+import { BoardUnitInstance, ItemId } from '../../types/game';
 import { simulateCombat } from '../combat';
 import { areHexesAdjacent, findNextStep, hexDistance, hexKey } from '../hex';
 import { LEVEL_SHOP_ODDS, MAX_LEVEL, resolveStarUps, rollShop } from '../shop';
-import { computeActiveTraits, equipItemOnUnit } from '../synergy';
+import { combineItemsInBag, computeActiveTraits, equipItemOnUnit } from '../synergy';
 import { diagnoseCombatResult } from '../diagnosis';
 import { computeArchitectureBuses } from '../wiring';
 
@@ -99,6 +101,23 @@ describe('16-Wave Campaign, 18-Hero Roster & Shop Scaling', () => {
     expect(weak.qualityTier).toBe('weak');
     expect(prod.qualityTier).toBe('production');
     expect(prod.fullPrompt).toContain('ReAct Loop Protocol');
+  });
+
+  it('combines base plugins directly inside itemBag and rejects invalid combinations', () => {
+    const bag: ItemId[] = ['role', 'xml', 'cot'];
+    const okRes = combineItemsInBag(bag, 0, 2);
+    expect(okRes.ok).toBe(true);
+    expect(okRes.craftedItem).toBe('react_template');
+    expect(okRes.nextBag).toEqual(['xml', 'react_template']);
+
+    // Cannot combine a combined item with a base item or an item with itself
+    expect(combineItemsInBag(okRes.nextBag, 0, 1).ok).toBe(false);
+    expect(combineItemsInBag(bag, 1, 1).ok).toBe(false);
+
+    // Every origin trait has a distinct color & glossary covers core terms cleanly
+    expect(new Set(ORIGIN_TRAITS.map((t) => t.color)).size).toBe(ORIGIN_TRAITS.length);
+    expect(getPrimaryOriginTrait(UNITS.react.traits).id).toBe('paradigm');
+    expect(GLOSSARY_ENTRIES.length).toBeGreaterThanOrEqual(30);
   });
 
   it('resolves 3-of-a-kind star-up keeping board unit and inheriting items safely', () => {

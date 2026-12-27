@@ -20,7 +20,7 @@ import {
   XP_COST,
   XP_GAIN,
 } from '../engine/shop';
-import { computeActiveTraits, equipItemOnUnit } from '../engine/synergy';
+import { combineItemsInBag, computeActiveTraits, equipItemOnUnit } from '../engine/synergy';
 import { computeArchitectureBuses } from '../engine/wiring';
 import {
   AugmentDefinition,
@@ -652,6 +652,24 @@ export function useGameStore() {
     [phase, itemBag, units, showNotice, updateCodex, onboardingStep, advanceOnboarding],
   );
 
+  const combineBagItems = useCallback(
+    (fromIdx: number, toIdx: number) => {
+      if (phase !== 'PREP') return;
+      const res = combineItemsInBag(itemBag, fromIdx, toIdx);
+      if (!res.ok || !res.craftedItem) return;
+      setItemBag(res.nextBag);
+      sfx.playCraft();
+      updateCodex((prev) =>
+        prev.craftedItemIds.includes(res.craftedItem!)
+          ? prev
+          : { ...prev, craftedItemIds: [...prev.craftedItemIds, res.craftedItem!] },
+      );
+      showNotice(`✨ 装备栏合成成功！${ITEMS[res.craftedItem].icon} ${ITEMS[res.craftedItem].name}`);
+      if (onboardingStep <= 1) advanceOnboarding(2);
+    },
+    [phase, itemBag, updateCodex, showNotice, onboardingStep, advanceOnboarding],
+  );
+
   const removeItemsFromUnit = useCallback(
     (targetUid: string) => {
       if (phase !== 'PREP') return;
@@ -947,6 +965,7 @@ export function useGameStore() {
     quickDeployOrBench,
     sellUnit,
     equipItem,
+    combineBagItems,
     removeItemsFromUnit,
     selectPromptCommand,
     startCombat,

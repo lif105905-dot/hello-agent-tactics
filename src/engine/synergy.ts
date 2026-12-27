@@ -121,3 +121,33 @@ export function previewItemCombine(currentItems: ItemId[], candidate: ItemId): I
   if (!existingBase) return null;
   return findRecipeResult(existingBase, candidate);
 }
+
+/**
+ * Combines two base items directly inside the player's plugin bag.
+ * Keeps the crafted item at the drop target index so visual position stays intuitive.
+ */
+export function combineItemsInBag(
+  bag: ItemId[],
+  fromIdx: number,
+  toIdx: number,
+): { nextBag: ItemId[]; craftedItem: ItemId | null; ok: boolean } {
+  if (
+    fromIdx === toIdx ||
+    fromIdx < 0 ||
+    toIdx < 0 ||
+    fromIdx >= bag.length ||
+    toIdx >= bag.length
+  ) {
+    return { nextBag: bag, craftedItem: null, ok: false };
+  }
+  const combined = findRecipeResult(bag[fromIdx], bag[toIdx]);
+  if (!combined) {
+    return { nextBag: bag, craftedItem: null, ok: false };
+  }
+  const nextBag: ItemId[] = [];
+  for (let i = 0; i < bag.length; i++) {
+    if (i === fromIdx) continue;
+    nextBag.push(i === toIdx ? combined : bag[i]);
+  }
+  return { nextBag, craftedItem: combined, ok: true };
+}

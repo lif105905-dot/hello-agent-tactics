@@ -1,20 +1,57 @@
-import React, { useState } from 'react';
-import { BookOpen, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BookMarked, BookOpen, Search, X } from 'lucide-react';
 import { CHAPTER_INDEX } from '../data/blueprints';
+import {
+  GLOSSARY_CATEGORY_META,
+  GLOSSARY_ENTRIES,
+  GlossaryCategory,
+} from '../data/glossary';
 import { ALL_ITEMS, ITEMS } from '../data/items';
 import { getUnitSpriteUrl } from '../data/sprites';
+import { hexToRgba, TRAITS } from '../data/traits';
 import { UNIT_LIST } from '../data/units';
 import { WAVES } from '../data/waves';
 import { CodexProgress } from '../types/game';
 
+export type CodexTab = 'units' | 'items' | 'chapters' | 'glossary';
+
 interface CodexDrawerProps {
   open: boolean;
+  initialTab?: CodexTab;
   codex: CodexProgress;
   onClose: () => void;
 }
 
-export const CodexDrawer: React.FC<CodexDrawerProps> = ({ open, codex, onClose }) => {
-  const [tab, setTab] = useState<'units' | 'items' | 'chapters'>('units');
+export const CodexDrawer: React.FC<CodexDrawerProps> = ({
+  open,
+  initialTab = 'units',
+  codex,
+  onClose,
+}) => {
+  const [tab, setTab] = useState<CodexTab>(initialTab);
+  const [glossaryQuery, setGlossaryQuery] = useState('');
+  const [glossaryCategory, setGlossaryCategory] = useState<GlossaryCategory | 'all'>('all');
+
+  useEffect(() => {
+    if (open) {
+      setTab(initialTab);
+    }
+  }, [open, initialTab]);
+
+  const filteredGlossary = useMemo(() => {
+    const q = glossaryQuery.trim().toLowerCase();
+    return GLOSSARY_ENTRIES.filter((entry) => {
+      if (glossaryCategory !== 'all' && entry.category !== glossaryCategory) return false;
+      if (!q) return true;
+      return (
+        entry.term.toLowerCase().includes(q) ||
+        entry.enTerm.toLowerCase().includes(q) ||
+        entry.plainExplain.toLowerCase().includes(q) ||
+        entry.inGame.toLowerCase().includes(q) ||
+        entry.chapter.toLowerCase().includes(q)
+      );
+    });
+  }, [glossaryQuery, glossaryCategory]);
 
   if (!open) return null;
 
@@ -24,12 +61,19 @@ export const CodexDrawer: React.FC<CodexDrawerProps> = ({ open, codex, onClose }
         {/* Header */}
         <div className="px-5 py-4 border-b border-amber-200 bg-gradient-to-r from-amber-50 to-sky-50 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <BookOpen className="w-5 h-5 text-amber-600" />
+            {tab === 'glossary' ? (
+              <BookMarked className="w-5 h-5 text-sky-600" />
+            ) : (
+              <BookOpen className="w-5 h-5 text-amber-600" />
+            )}
             <div>
-              <h2 className="text-base font-black text-slate-900">Hello-Agents 智能体图鉴</h2>
+              <h2 className="text-base font-black text-slate-900">
+                {tab === 'glossary' ? '智能体与提示词专业术语表' : 'Hello-Agents 智能体图鉴'}
+              </h2>
               <div className="text-[11px] font-semibold text-slate-600">
                 已解锁英雄 {codex.unlockedUnitIds.length}/{UNIT_LIST.length} · 已合成插件{' '}
-                {codex.craftedItemIds.length}/10 · 通关 {codex.clearedWaves.length}/{WAVES.length}
+                {codex.craftedItemIds.length}/10 · 通关 {codex.clearedWaves.length}/{WAVES.length} · 收录术语{' '}
+                {GLOSSARY_ENTRIES.length} 条
               </div>
             </div>
           </div>
@@ -41,12 +85,13 @@ export const CodexDrawer: React.FC<CodexDrawerProps> = ({ open, codex, onClose }
           </button>
         </div>
 
-        {/* 3 Focused Tabs */}
-        <div className="px-5 py-2.5 border-b border-slate-200 flex gap-2 bg-white">
+        {/* 4 Focused Tabs */}
+        <div className="px-5 py-2.5 border-b border-slate-200 flex flex-wrap gap-2 bg-white">
           {(
             [
               ['units', `智能体英雄 (${UNIT_LIST.length})`],
               ['items', `插件合成表 (${ALL_ITEMS.length})`],
+              ['glossary', `专业术语表 (${GLOSSARY_ENTRIES.length})`],
               ['chapters', `全书 16 章脉络 (${CHAPTER_INDEX.length})`],
             ] as const
           ).map(([key, label]) => (
@@ -55,7 +100,9 @@ export const CodexDrawer: React.FC<CodexDrawerProps> = ({ open, codex, onClose }
               onClick={() => setTab(key)}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition ${
                 tab === key
-                  ? 'bg-amber-100 text-amber-900 border border-amber-400'
+                  ? key === 'glossary'
+                    ? 'bg-sky-100 text-sky-900 border border-sky-400'
+                    : 'bg-amber-100 text-amber-900 border border-amber-400'
                   : 'bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200'
               }`}
             >
@@ -63,6 +110,66 @@ export const CodexDrawer: React.FC<CodexDrawerProps> = ({ open, codex, onClose }
             </button>
           ))}
         </div>
+
+        {/* Glossary Sticky Search & Category Filter Bar */}
+        {tab === 'glossary' && (
+          <div className="px-5 py-3 border-b border-slate-200 bg-white space-y-2">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={glossaryQuery}
+                onChange={(e) => setGlossaryQuery(e.target.value)}
+                placeholder="搜索中文或英文术语，例如 ReAct、RAG、GSSC、MCP、幻觉、GRPO..."
+                className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-300 focus:border-sky-500 focus:outline-none text-xs text-slate-800 bg-slate-50/70"
+              />
+              {glossaryQuery && (
+                <button
+                  onClick={() => setGlossaryQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  title="清空搜索"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                onClick={() => setGlossaryCategory('all')}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition ${
+                  glossaryCategory === 'all'
+                    ? 'bg-slate-800 text-white border-slate-800'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-400'
+                }`}
+              >
+                全部 ({GLOSSARY_ENTRIES.length})
+              </button>
+              {(Object.keys(GLOSSARY_CATEGORY_META) as GlossaryCategory[]).map((cat) => {
+                const meta = GLOSSARY_CATEGORY_META[cat];
+                const active = glossaryCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    onClick={() => setGlossaryCategory(cat)}
+                    style={
+                      active
+                        ? { backgroundColor: meta.color, borderColor: meta.color, color: '#ffffff' }
+                        : {
+                            backgroundColor: hexToRgba(meta.color, 0.08),
+                            borderColor: hexToRgba(meta.color, 0.35),
+                            color: meta.color,
+                          }
+                    }
+                    className="px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition"
+                  >
+                    {meta.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#faf8f2]">
@@ -96,6 +203,24 @@ export const CodexDrawer: React.FC<CodexDrawerProps> = ({ open, codex, onClose }
                       <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
                         {unlocked ? '已解锁' : `第 ${u.unlockWave} 关`}
                       </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1 mb-1.5">
+                      {u.traits.map((tid) => {
+                        const tr = TRAITS[tid];
+                        return (
+                          <span
+                            key={tid}
+                            style={{
+                              backgroundColor: hexToRgba(tr.color, 0.12),
+                              borderColor: hexToRgba(tr.color, 0.45),
+                              color: tr.color,
+                            }}
+                            className="px-1.5 py-0.5 rounded border text-[9px] font-extrabold"
+                          >
+                            {tr.icon} {tr.name}
+                          </span>
+                        );
+                      })}
                     </div>
                     <p className="text-xs text-slate-700 mb-2 leading-relaxed">{u.plainExplain}</p>
                     <pre className="text-[10px] bg-slate-900 rounded-lg p-2 text-cyan-200 overflow-x-auto">
@@ -132,6 +257,60 @@ export const CodexDrawer: React.FC<CodexDrawerProps> = ({ open, codex, onClose }
                   <div className="text-[11px] text-slate-600 mt-0.5">{item.plainExplain}</div>
                 </div>
               </div>
+            ))}
+
+          {tab === 'glossary' &&
+            (filteredGlossary.length === 0 ? (
+              <div className="rounded-2xl bg-white border border-slate-200 p-8 text-center text-xs text-slate-500">
+                没有找到包含“{glossaryQuery}”的术语，试试搜索英文缩写（如 RAG、MCP、CoT、GRPO）或切换分类。
+              </div>
+            ) : (
+              filteredGlossary.map((entry) => {
+                const catMeta = GLOSSARY_CATEGORY_META[entry.category];
+                return (
+                  <div
+                    key={entry.id}
+                    className="rounded-2xl bg-white border border-slate-200/90 p-3.5 shadow-sm space-y-1.5"
+                    style={{ borderLeftWidth: 4, borderLeftColor: catMeta.color }}
+                  >
+                    <div className="flex items-start justify-between gap-2 flex-wrap">
+                      <div>
+                        <span className="text-sm font-black text-slate-900">{entry.term}</span>
+                        <span className="ml-2 text-xs font-mono font-semibold text-slate-500">
+                          {entry.enTerm}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          style={{
+                            backgroundColor: hexToRgba(catMeta.color, 0.12),
+                            color: catMeta.color,
+                          }}
+                          className="px-2 py-0.5 rounded-full text-[10px] font-extrabold"
+                        >
+                          {catMeta.label}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
+                          {entry.chapter}
+                        </span>
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-slate-800 leading-relaxed">{entry.plainExplain}</p>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 text-[11px]">
+                      <div className="rounded-lg bg-amber-50/75 border border-amber-200/80 px-2.5 py-1.5 text-amber-950">
+                        <span className="font-extrabold text-amber-800">游戏映射：</span>
+                        {entry.inGame}
+                      </div>
+                      <div className="rounded-lg bg-sky-50/75 border border-sky-200/80 px-2.5 py-1.5 text-sky-950">
+                        <span className="font-extrabold text-sky-800">工程实战：</span>
+                        {entry.engineeringTip}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
             ))}
 
           {tab === 'chapters' &&

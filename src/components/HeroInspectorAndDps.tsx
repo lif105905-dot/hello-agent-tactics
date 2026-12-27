@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { BookOpen, Flame, Shield, Swords, Trash2, Wrench, X } from 'lucide-react';
 import { ITEMS } from '../data/items';
 import { getUnitSpriteUrl } from '../data/sprites';
-import { TRAITS } from '../data/traits';
+import { hexToRgba, TRAITS } from '../data/traits';
 import { UNITS } from '../data/units';
 import { getSellValue } from '../engine/shop';
 import {
@@ -120,11 +120,12 @@ export const HeroInspectorAndDps: React.FC<HeroInspectorAndDpsProps> = ({
               return (
                 <span
                   key={t}
-                  className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${
-                    tr.category === 'role'
-                      ? 'bg-sky-50 border-sky-200 text-sky-800'
-                      : 'bg-amber-50 border-amber-200 text-amber-900'
-                  }`}
+                  style={{
+                    backgroundColor: hexToRgba(tr.color, 0.12),
+                    borderColor: hexToRgba(tr.color, 0.45),
+                    color: tr.color,
+                  }}
+                  className="px-1.5 py-0.5 rounded border text-[9px] font-extrabold"
                 >
                   {tr.icon} {tr.name}
                 </span>

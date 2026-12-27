@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Play, RotateCw, ShieldCheck, Sparkles, Trophy } from 'lucide-react';
+import { BookMarked, BookOpen, Play, RotateCw, ShieldCheck, Sparkles, Trophy } from 'lucide-react';
 import { AugmentModal } from './components/AugmentModal';
 import { BenchAndShop } from './components/BenchAndShop';
-import { CodexDrawer } from './components/CodexDrawer';
+import { CodexDrawer, CodexTab } from './components/CodexDrawer';
 import {
   BOARD_CANVAS_H,
   BOARD_CANVAS_W,
@@ -17,15 +17,17 @@ import { RoundReviewModal } from './components/RoundReviewModal';
 import { TopHud } from './components/TopHud';
 import { TraitSidebar } from './components/TraitSidebar';
 import { ACT_DEFINITIONS, BLUEPRINTS } from './data/blueprints';
+import { GLOSSARY_ENTRIES } from './data/glossary';
 import { ITEMS } from './data/items';
 import { ARENA_BG_URL, getUnitSpriteUrl, preloadAllSprites } from './data/sprites';
+import { getPrimaryOriginTrait, hexToRgba, TRAITS } from './data/traits';
 import { UNIT_LIST, UNITS } from './data/units';
 import { WAVES } from './data/waves';
 import { BOARD_COLS, BOARD_ROWS, hexToPixel } from './engine/hex';
 import { BENCH_SIZE } from './engine/shop';
 import { previewItemCombine } from './engine/synergy';
 import { useGameStore } from './store/useGameStore';
-import { BoardUnitInstance, HexCoord } from './types/game';
+import { BoardUnitInstance, HexCoord, TraitId } from './types/game';
 
 const SHOWCASE_HEROES = ['sensor', 'react', 'lowcode', 'grpo', 'architect'] as const;
 
@@ -33,10 +35,18 @@ export default function App() {
   const g = useGameStore();
 
   const [codexOpen, setCodexOpen] = useState(false);
+  const [codexTab, setCodexTab] = useState<CodexTab>('units');
   const [selectedBagIndex, setSelectedBagIndex] = useState<number | null>(null);
+  const [draggingBagIndex, setDraggingBagIndex] = useState<number | null>(null);
   const [draggingUid, setDraggingUid] = useState<string | null>(null);
+  const [highlightedTraitId, setHighlightedTraitId] = useState<TraitId | null>(null);
   const [hoveredHex, setHoveredHex] = useState<HexCoord | null>(null);
   const [hoveredEnemyId, setHoveredEnemyId] = useState<string | null>(null);
+
+  const openCodexTab = (tab: CodexTab) => {
+    setCodexTab(tab);
+    setCodexOpen(true);
+  };
 
   const [playhead, setPlayhead] = useState(0);
   const [speed, setSpeed] = useState<number>(1);
@@ -93,6 +103,13 @@ export default function App() {
     () => g.units.find((u) => u.uid === g.selectedUnitUid) ?? null,
     [g.units, g.selectedUnitUid],
   );
+
+  const draggingUnit = useMemo(
+    () => (draggingUid ? g.units.find((u) => u.uid === draggingUid) ?? null : null),
+    [g.units, draggingUid],
+  );
+
+  const activeEquipBagIdx = draggingBagIndex ?? selectedBagIndex;
 
   const benchMap = useMemo(() => {
     const m = new Map<number, BoardUnitInstance>();
@@ -205,22 +222,61 @@ export default function App() {
             </div>
           </div>
 
-          <button
-            onClick={() => setCodexOpen(true)}
-            className="px-4 py-1.5 rounded-full bg-white/85 hover:bg-white border border-amber-300 text-xs font-bold text-slate-700 hover:text-amber-800 flex items-center gap-1.5 shadow-sm cursor-pointer"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-amber-600" />
-            智能体图鉴 ({g.codex.unlockedUnitIds.length}/{UNIT_LIST.length} 英雄 · {g.codex.clearedWaves.length}/{WAVES.length} 关)
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              onClick={() => openCodexTab('units')}
+              className="px-4 py-1.5 rounded-full bg-white/85 hover:bg-white border border-amber-300 text-xs font-bold text-slate-700 hover:text-amber-800 flex items-center gap-1.5 shadow-sm cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-amber-600" />
+              智能体图鉴 ({g.codex.unlockedUnitIds.length}/{UNIT_LIST.length} 英雄 · {g.codex.clearedWaves.length}/{WAVES.length} 关)
+            </button>
+            <button
+              onClick={() => openCodexTab('glossary')}
+              className="px-4 py-1.5 rounded-full bg-white/85 hover:bg-white border border-sky-300 text-xs font-bold text-sky-800 hover:text-sky-950 flex items-center gap-1.5 shadow-sm cursor-pointer"
+            >
+              <BookMarked className="w-3.5 h-3.5 text-sky-600" />
+              专业术语表 ({GLOSSARY_ENTRIES.length} 词条)
+            </button>
+          </div>
         </div>
 
-        <CodexDrawer open={codexOpen} codex={g.codex} onClose={() => setCodexOpen(false)} />
+        <CodexDrawer
+          open={codexOpen}
+          initialTab={codexTab}
+          codex={g.codex}
+          onClose={() => setCodexOpen(false)}
+        />
       </div>
     );
   }
 
+  const handleDragSell = () => {
+    if (draggingUid && g.phase === 'PREP') {
+      g.sellUnit(draggingUid);
+      setDraggingUid(null);
+      setHoveredHex(null);
+    }
+  };
+
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#d8f0ff] via-[#ecf6ff] to-[#faf1df] text-slate-900">
+    <div
+      onDragOver={(e) => {
+        if (draggingUid && g.phase === 'PREP') {
+          e.preventDefault();
+        }
+      }}
+      onDrop={(e) => {
+        if (draggingUid && g.phase === 'PREP') {
+          e.preventDefault();
+          handleDragSell();
+        } else if (draggingBagIndex !== null) {
+          setDraggingBagIndex(null);
+        }
+      }}
+      className={`min-h-screen flex flex-col bg-gradient-to-b from-[#d8f0ff] via-[#ecf6ff] to-[#faf1df] text-slate-900 transition-shadow ${
+        draggingUid && g.phase === 'PREP' ? 'ring-4 ring-inset ring-rose-400/55' : ''
+      }`}
+    >
       <TopHud
         phase={g.phase}
         mode={g.mode}
@@ -238,7 +294,8 @@ export default function App() {
         onToggleSpeed={() => setSpeed((s) => (s === 1 ? 2 : s === 2 ? 0.5 : 1))}
         onTogglePause={() => setPaused((p) => !p)}
         onToggleMute={() => g.setMuted((m) => !m)}
-        onOpenCodex={() => setCodexOpen(true)}
+        onOpenCodex={() => openCodexTab('units')}
+        onOpenGlossary={() => openCodexTab('glossary')}
         onRestart={() => g.setPhase('TITLE')}
       />
 
@@ -262,6 +319,8 @@ export default function App() {
           busLinks={g.busTopology.links}
           augments={g.augments}
           activeBlueprintId={g.activeBlueprintId}
+          highlightedTraitId={highlightedTraitId}
+          onHighlightTrait={setHighlightedTraitId}
           onSelectBlueprint={g.setActiveBlueprintId}
         />
 
@@ -277,6 +336,7 @@ export default function App() {
               recording={g.combatRecording}
               playheadFloat={playhead}
               highlightedUid={g.phase === 'PREP' ? g.selectedUnitUid : null}
+              highlightedTraitId={g.phase === 'PREP' ? highlightedTraitId : null}
               hoveredHex={hoveredHex}
               draggingUid={draggingUid}
               starUpEffect={
@@ -307,8 +367,8 @@ export default function App() {
                     );
                     const enemyUnit = g.currentWaveDef.enemies.find((e) => e.row === r && e.col === c);
                     const craftPreview =
-                      playerUnit && selectedBagIndex !== null && g.itemBag[selectedBagIndex]
-                        ? previewItemCombine(playerUnit.items, g.itemBag[selectedBagIndex])
+                      playerUnit && activeEquipBagIdx !== null && g.itemBag[activeEquipBagIdx]
+                        ? previewItemCombine(playerUnit.items, g.itemBag[activeEquipBagIdx])
                         : null;
 
                     return (
@@ -321,8 +381,12 @@ export default function App() {
                           height: `${(68 / BOARD_CANVAS_H) * 100}%`,
                         }}
                         draggable={Boolean(playerUnit)}
-                        onDragStart={() => {
-                          if (playerUnit) setDraggingUid(playerUnit.uid);
+                        onDragStart={(e) => {
+                          if (playerUnit) {
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', playerUnit.uid);
+                            setDraggingUid(playerUnit.uid);
+                          }
                         }}
                         onDragEnd={() => {
                           setDraggingUid(null);
@@ -333,8 +397,18 @@ export default function App() {
                           setHoveredHex({ row: r, col: c });
                         }}
                         onDragLeave={() => setHoveredHex(null)}
-                        onDrop={() => {
-                          if (draggingUid && r >= 2) {
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (draggingBagIndex !== null) {
+                            if (playerUnit) {
+                              g.equipItem(draggingBagIndex, playerUnit.uid);
+                            }
+                            setDraggingBagIndex(null);
+                            setHoveredHex(null);
+                            return;
+                          }
+                          if (draggingUid) {
                             g.moveUnit(draggingUid, { type: 'board', row: r, col: c });
                           }
                           setDraggingUid(null);
@@ -414,17 +488,35 @@ export default function App() {
               {Array.from({ length: BENCH_SIZE }).map((_, slotIdx) => {
                 const u = benchMap.get(slotIdx);
                 const def = u ? UNITS[u.defId] : null;
+                const primaryTrait = def ? getPrimaryOriginTrait(def.traits) : null;
                 const isSelected = Boolean(u && u.uid === g.selectedUnitUid);
+                const isTraitMatched = Boolean(
+                  def && highlightedTraitId && def.traits.includes(highlightedTraitId),
+                );
+                const isTraitDimmed = Boolean(def && highlightedTraitId && !isTraitMatched);
+                const slotAccent = isTraitMatched && highlightedTraitId
+                  ? TRAITS[highlightedTraitId].color
+                  : primaryTrait?.color;
                 const previewCraft =
-                  u && selectedBagIndex !== null && g.itemBag[selectedBagIndex]
-                    ? previewItemCombine(u.items, g.itemBag[selectedBagIndex])
+                  u && activeEquipBagIdx !== null && g.itemBag[activeEquipBagIdx]
+                    ? previewItemCombine(u.items, g.itemBag[activeEquipBagIdx])
                     : null;
 
                 return (
                   <div
                     key={slotIdx}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={() => {
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (draggingBagIndex !== null && g.phase === 'PREP') {
+                        if (u) g.equipItem(draggingBagIndex, u.uid);
+                        setDraggingBagIndex(null);
+                        return;
+                      }
                       if (draggingUid && g.phase === 'PREP') {
                         g.moveUnit(draggingUid, { type: 'bench', slot: slotIdx });
                         setDraggingUid(null);
@@ -443,15 +535,32 @@ export default function App() {
                       if (u && g.phase === 'PREP') g.quickDeployOrBench(u.uid);
                     }}
                     draggable={Boolean(u && g.phase === 'PREP')}
-                    onDragStart={() => {
-                      if (u && g.phase === 'PREP') setDraggingUid(u.uid);
+                    onDragStart={(e) => {
+                      if (u && g.phase === 'PREP') {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', u.uid);
+                        setDraggingUid(u.uid);
+                      }
                     }}
-                    title={u && def ? `${def.name}（双击上阵或拖到棋盘）` : '备战台空位'}
-                    className={`relative h-full rounded-xl border transition flex flex-col items-center justify-end pb-0.5 select-none ${
+                    onDragEnd={() => {
+                      setDraggingUid(null);
+                      setHoveredHex(null);
+                    }}
+                    title={u && def ? `${def.name}（双击上阵、拖到棋盘布阵或拖出棋盘出售）` : '备战台空位'}
+                    style={
+                      u && def && slotAccent
+                        ? {
+                            borderColor: isSelected ? '#f59e0b' : hexToRgba(slotAccent, isTraitMatched ? 1 : 0.72),
+                            backgroundColor: hexToRgba(slotAccent, isTraitMatched ? 0.28 : 0.14),
+                            boxShadow: isTraitMatched
+                              ? `0 0 0 2px ${hexToRgba(slotAccent, 0.55)}, 0 4px 12px ${hexToRgba(slotAccent, 0.35)}`
+                              : undefined,
+                          }
+                        : undefined
+                    }
+                    className={`relative h-full rounded-xl border-2 transition flex flex-col items-center justify-end pb-0.5 select-none ${
                       u && def
-                        ? isSelected
-                          ? 'bg-amber-300/35 border-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.5)] cursor-pointer'
-                          : 'bg-white/20 border-amber-500/40 hover:border-sky-500 hover:bg-sky-200/30 cursor-pointer'
+                        ? `${isTraitDimmed ? 'opacity-45' : ''} cursor-grab active:cursor-grabbing`
                         : 'bg-transparent border-transparent hover:border-amber-500/45 hover:bg-white/15'
                     }`}
                   >
@@ -460,12 +569,21 @@ export default function App() {
                         <span className="absolute top-0 left-1 text-[9px] font-black text-amber-600 drop-shadow-[0_1px_1px_rgba(255,255,255,0.9)]">
                           {'★'.repeat(u.star)}
                         </span>
+                        <div className="absolute top-0.5 right-1 flex gap-0.5">
+                          {def.traits.map((tid) => (
+                            <span
+                              key={tid}
+                              className="w-1.5 h-1.5 rounded-full border border-white/80"
+                              style={{ backgroundColor: TRAITS[tid].color }}
+                            />
+                          ))}
+                        </div>
                         <img
                           src={getUnitSpriteUrl(def.id, 'player')}
                           alt={def.name}
                           className="w-[78%] h-[82%] object-contain drop-shadow-[0_4px_5px_rgba(30,41,59,0.35)] -mt-2 pointer-events-none"
                         />
-                        <span className="text-[9px] font-black text-slate-900 bg-white/80 rounded px-1 leading-tight truncate max-w-full">
+                        <span className="text-[9px] font-black text-slate-900 bg-white/85 rounded px-1 leading-tight truncate max-w-full">
                           {def.name.slice(0, 5)}
                         </span>
                         {previewCraft && (
@@ -506,8 +624,15 @@ export default function App() {
         itemBag={g.itemBag}
         selectedUnitUid={g.selectedUnitUid}
         selectedBagIndex={selectedBagIndex}
+        draggingUnit={draggingUnit}
+        draggingBagIndex={draggingBagIndex}
+        highlightedTraitId={highlightedTraitId}
         activeBlueprintId={g.activeBlueprintId}
         onSelectBagItem={setSelectedBagIndex}
+        onDragBagItemStart={setDraggingBagIndex}
+        onDragBagItemEnd={() => setDraggingBagIndex(null)}
+        onCombineBagItems={g.combineBagItems}
+        onDropSellUnit={handleDragSell}
         onBuyUnit={g.buyUnit}
         onReroll={g.rerollShop}
         onBuyXp={g.buyXp}
@@ -562,7 +687,7 @@ export default function App() {
             </p>
             <div className="flex items-center justify-center gap-3 pt-2">
               <button
-                onClick={() => setCodexOpen(true)}
+                onClick={() => openCodexTab('units')}
                 className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold cursor-pointer"
               >
                 查看图鉴
@@ -578,7 +703,12 @@ export default function App() {
         </div>
       )}
 
-      <CodexDrawer open={codexOpen} codex={g.codex} onClose={() => setCodexOpen(false)} />
+      <CodexDrawer
+        open={codexOpen}
+        initialTab={codexTab}
+        codex={g.codex}
+        onClose={() => setCodexOpen(false)}
+      />
     </div>
   );
 }

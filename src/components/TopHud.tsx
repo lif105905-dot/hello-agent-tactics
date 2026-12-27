@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  BookMarked,
   BookOpen,
   Coins,
   FastForward,
@@ -36,6 +37,7 @@ interface TopHudProps {
   onTogglePause: () => void;
   onToggleMute: () => void;
   onOpenCodex: () => void;
+  onOpenGlossary: () => void;
   onRestart: () => void;
 }
 
@@ -56,6 +58,7 @@ export const TopHud: React.FC<TopHudProps> = ({
   onTogglePause,
   onToggleMute,
   onOpenCodex,
+  onOpenGlossary,
   onRestart,
 }) => {
   const interest = computeInterest(gold, hasTokenBudget ? 2 : 0);
@@ -206,6 +209,15 @@ export const TopHud: React.FC<TopHudProps> = ({
             </button>
           </div>
         )}
+
+        <button
+          onClick={onOpenGlossary}
+          className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+          title="查询游戏内智能体与提示词专业术语"
+        >
+          <BookMarked className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">术语表</span>
+        </button>
 
         <button
           onClick={onOpenCodex}

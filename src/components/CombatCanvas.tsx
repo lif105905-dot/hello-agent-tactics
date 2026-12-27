@@ -6,6 +6,7 @@ import {
   preloadAllSprites,
 } from '../data/sprites';
 import { ITEMS } from '../data/items';
+import { getPrimaryOriginTrait, hexToRgba, TRAITS } from '../data/traits';
 import { UNITS } from '../data/units';
 import {
   BOARD_COLS,
@@ -23,6 +24,7 @@ import {
   EnemyUnitSpec,
   HexCoord,
   ItemId,
+  TraitId,
 } from '../types/game';
 
 export const BOARD_CANVAS_W = 960;
@@ -47,6 +49,7 @@ interface CombatCanvasProps {
   recording: CombatRecording | null;
   playheadFloat: number;
   highlightedUid: string | null;
+  highlightedTraitId: TraitId | null;
   hoveredHex: HexCoord | null;
   draggingUid: string | null;
   starUpEffect: { uid: string; star: 2 | 3; ts: number } | null;
@@ -339,6 +342,36 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
             ctx.restore();
           }
 
+          // 3b. Same-Trait Resonance Tethers when hovering/pinning a trait in prep
+          if (p.mode === 'prep' && p.highlightedTraitId) {
+            const trColor = TRAITS[p.highlightedTraitId]?.color ?? '#38bdf8';
+            const matchedUnits = p.prepPlayerUnits.filter(
+              (u) =>
+                u.location.type === 'board' &&
+                UNITS[u.defId]?.traits.includes(p.highlightedTraitId!),
+            );
+            if (matchedUnits.length >= 2) {
+              ctx.save();
+              ctx.strokeStyle = hexToRgba(trColor, 0.72);
+              ctx.lineWidth = 2.6;
+              ctx.setLineDash([7, 5]);
+              ctx.lineDashOffset = -(nowMs * 0.03);
+              for (let i = 0; i < matchedUnits.length; i++) {
+                const a = matchedUnits[i];
+                const b = matchedUnits[(i + 1) % matchedUnits.length];
+                if (matchedUnits.length === 2 && i === 1) break;
+                if (a.location.type !== 'board' || b.location.type !== 'board') continue;
+                const pa = hexToPixel(a.location.row, a.location.col, HEX_RADIUS, HEX_ORIGIN_X, HEX_ORIGIN_Y);
+                const pb = hexToPixel(b.location.row, b.location.col, HEX_RADIUS, HEX_ORIGIN_X, HEX_ORIGIN_Y);
+                ctx.beginPath();
+                ctx.moveTo(pa.x, pa.y + 15);
+                ctx.lineTo(pb.x, pb.y + 15);
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+          }
+
           // Collect recent combat attack/lunge & hit cues per unit for lively animations
           const lungeByPos = new Map<string, { dx: number; dy: number; intensity: number }>();
           const recentFramesStart = Math.max(0, frameIdx - 5);
@@ -395,6 +428,10 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
             casting?: boolean;
             reactPhase?: 0 | 1 | 2 | 3;
             items: ItemId[];
+            traits?: TraitId[];
+            primaryTraitColor?: string;
+            traitMatched?: boolean;
+            traitDimmed?: boolean;
             isSelected?: boolean;
             isHovered?: boolean;
             isDragging?: boolean;
@@ -431,6 +468,7 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
 
             ctx.save();
             if (u.isDragging) ctx.globalAlpha = 0.35;
+            else if (u.traitDimmed) ctx.globalAlpha = 0.45;
 
             // 1. Soft sunlit contact shadow
             const shadowScale = Math.max(0.65, 1 - hop * 0.02);
@@ -439,9 +477,20 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
             ctx.fillStyle = 'rgba(72, 54, 32, 0.36)';
             ctx.fill();
 
-            // 2. Pedestal Aura Ring (Star level / Selection / Boss / Hallucination Shield)
+            // 2. Pedestal Aura Ring (Trait Color Family / Star level / Selection / Boss / Hallucination Shield)
             const ringRx = u.isBoss ? 38 : 27;
             const ringRy = u.isBoss ? 14 : 10;
+
+            if (u.team === 'player' && u.primaryTraitColor && !u.isSummon) {
+              const traitPulse = u.traitMatched ? 0.78 + 0.22 * Math.sin(tSec * 7) : 0.42;
+              ctx.beginPath();
+              ctx.ellipse(u.px, u.py + 15, ringRx + (u.traitMatched ? 4 : 1), ringRy + (u.traitMatched ? 2 : 0.5), 0, 0, Math.PI * 2);
+              ctx.fillStyle = hexToRgba(u.primaryTraitColor, u.traitMatched ? 0.28 : 0.12);
+              ctx.fill();
+              ctx.strokeStyle = hexToRgba(u.primaryTraitColor, traitPulse);
+              ctx.lineWidth = u.traitMatched ? 3.2 : 1.9;
+              ctx.stroke();
+            }
 
             if (u.isSelected || u.isHovered) {
               ctx.beginPath();
@@ -665,6 +714,28 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
               );
             }
 
+            // Compact Trait Color Gems beneath player units in Prep for instant same-color-family grouping
+            if (p.mode === 'prep' && u.team === 'player' && u.traits && u.traits.length > 0) {
+              const dotR = 3.6;
+              const spacing = 9.5;
+              const totalW = (u.traits.length - 1) * spacing;
+              const startX = u.px - totalW / 2;
+              const dotY = u.py + 39;
+              for (let idx = 0; idx < u.traits.length; idx++) {
+                const tid = u.traits[idx];
+                const tr = TRAITS[tid];
+                if (!tr) continue;
+                const isLit = p.highlightedTraitId === tid;
+                ctx.beginPath();
+                ctx.arc(startX + idx * spacing, dotY, isLit ? dotR + 1.4 : dotR, 0, Math.PI * 2);
+                ctx.fillStyle = tr.color;
+                ctx.fill();
+                ctx.strokeStyle = isLit ? '#fef08a' : '#ffffff';
+                ctx.lineWidth = isLit ? 1.8 : 1.1;
+                ctx.stroke();
+              }
+            }
+
             ctx.restore();
           };
 
@@ -705,6 +776,8 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
               if (!def) continue;
               const { x, y } = hexToPixel(u.location.row, u.location.col, HEX_RADIUS, HEX_ORIGIN_X, HEX_ORIGIN_Y);
               const isHov = p.hoveredHex?.row === u.location.row && p.hoveredHex?.col === u.location.col;
+              const primaryTrait = getPrimaryOriginTrait(def.traits);
+              const matched = Boolean(p.highlightedTraitId && def.traits.includes(p.highlightedTraitId));
               renderList.push({
                 uid: u.uid,
                 defId: u.defId,
@@ -721,6 +794,12 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
                 mana: def.startMana,
                 maxMana: def.maxMana,
                 items: u.items,
+                traits: def.traits,
+                primaryTraitColor: p.highlightedTraitId && matched
+                  ? TRAITS[p.highlightedTraitId].color
+                  : primaryTrait.color,
+                traitMatched: matched,
+                traitDimmed: Boolean(p.highlightedTraitId && !matched),
                 isSelected: p.highlightedUid === u.uid,
                 isHovered: isHov,
                 isDragging: p.draggingUid === u.uid,
@@ -779,6 +858,10 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
                 casting: cu.castingTicks > 0,
                 reactPhase: cu.reactPhase,
                 items: cu.items,
+                primaryTraitColor:
+                  cu.team === 'player' && UNITS[cu.defId]
+                    ? getPrimaryOriginTrait(UNITS[cu.defId].traits).color
+                    : undefined,
                 isSelected: p.highlightedUid === cu.uid,
                 movingFrac: movingDist > 0.01 ? alpha : 0,
                 hitFlash,

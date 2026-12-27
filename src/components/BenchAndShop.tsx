@@ -1,13 +1,20 @@
-import React from 'react';
-import { ArrowUpCircle, Coins, RefreshCw, Sparkles, Swords } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ArrowUpCircle, Coins, RefreshCw, Sparkles, Swords, Trash2 } from 'lucide-react';
 import { BLUEPRINTS } from '../data/blueprints';
-import { ITEMS } from '../data/items';
+import { findRecipeResult, ITEMS } from '../data/items';
 import { getUnitSpriteUrl } from '../data/sprites';
-import { TRAITS } from '../data/traits';
+import { getPrimaryOriginTrait, hexToRgba, TRAITS } from '../data/traits';
 import { UNITS } from '../data/units';
-import { canPurchaseUnit, LEVEL_XP_CURVE, MAX_LEVEL, ROLL_COST, XP_COST } from '../engine/shop';
+import {
+  canPurchaseUnit,
+  getSellValue,
+  LEVEL_XP_CURVE,
+  MAX_LEVEL,
+  ROLL_COST,
+  XP_COST,
+} from '../engine/shop';
 import { previewItemCombine } from '../engine/synergy';
-import { BoardUnitInstance, GamePhase, ItemId, ShopSlot } from '../types/game';
+import { BoardUnitInstance, GamePhase, ItemId, ShopSlot, TraitId } from '../types/game';
 
 interface BenchAndShopProps {
   phase: GamePhase;
@@ -20,42 +27,26 @@ interface BenchAndShopProps {
   itemBag: ItemId[];
   selectedUnitUid: string | null;
   selectedBagIndex: number | null;
+  draggingUnit: BoardUnitInstance | null;
+  draggingBagIndex: number | null;
+  highlightedTraitId: TraitId | null;
   activeBlueprintId: string | null;
   onSelectBagItem: (idx: number | null) => void;
+  onDragBagItemStart: (idx: number) => void;
+  onDragBagItemEnd: () => void;
+  onCombineBagItems: (fromIdx: number, toIdx: number) => void;
+  onDropSellUnit: () => void;
   onBuyUnit: (slotIndex: number) => void;
   onReroll: () => void;
   onBuyXp: () => void;
   onStartCombat: () => void;
 }
 
-const COST_CARD_THEME: Record<
-  1 | 2 | 3 | 4,
-  { border: string; bg: string; badge: string; glow: string }
-> = {
-  1: {
-    border: 'border-slate-300 hover:border-sky-400',
-    bg: 'from-[#f8fbff] via-[#edf4fc] to-[#e2ecf8]',
-    badge: 'bg-slate-600 text-white',
-    glow: '#94a3b8',
-  },
-  2: {
-    border: 'border-emerald-300 hover:border-emerald-500',
-    bg: 'from-[#f2fdf8] via-[#e2f9ee] to-[#cef3e2]',
-    badge: 'bg-emerald-600 text-white',
-    glow: '#34d399',
-  },
-  3: {
-    border: 'border-sky-300 hover:border-sky-500',
-    bg: 'from-[#f0f9ff] via-[#dff2fe] to-[#cbe8fd]',
-    badge: 'bg-sky-600 text-white',
-    glow: '#38bdf8',
-  },
-  4: {
-    border: 'border-amber-400 hover:border-orange-500',
-    bg: 'from-[#fffbeb] via-[#fef3c7] to-[#fde68a]',
-    badge: 'bg-gradient-to-r from-amber-500 to-orange-500 text-white',
-    glow: '#f59e0b',
-  },
+const COST_BADGE_CLASS: Record<1 | 2 | 3 | 4, string> = {
+  1: 'bg-slate-600 text-white',
+  2: 'bg-emerald-600 text-white',
+  3: 'bg-sky-600 text-white',
+  4: 'bg-gradient-to-r from-amber-500 to-orange-500 text-white',
 };
 
 export const BenchAndShop: React.FC<BenchAndShopProps> = ({
@@ -69,22 +60,51 @@ export const BenchAndShop: React.FC<BenchAndShopProps> = ({
   itemBag,
   selectedUnitUid,
   selectedBagIndex,
+  draggingUnit,
+  draggingBagIndex,
+  highlightedTraitId,
   activeBlueprintId,
   onSelectBagItem,
+  onDragBagItemStart,
+  onDragBagItemEnd,
+  onCombineBagItems,
+  onDropSellUnit,
   onBuyUnit,
   onReroll,
   onBuyXp,
   onStartCombat,
 }) => {
+  const [hoveredBagTarget, setHoveredBagTarget] = useState<number | null>(null);
+  const [sellZoneHover, setSellZoneHover] = useState(false);
+
   const isPrep = phase === 'PREP';
   const bp = BLUEPRINTS.find((b) => b.id === activeBlueprintId);
   const xpNeeded = LEVEL_XP_CURVE[level] ?? 999;
   const xpPct = level >= MAX_LEVEL ? 100 : Math.min(100, Math.round((xp / xpNeeded) * 100));
   const selectedUnitObj = units.find((u) => u.uid === selectedUnitUid) ?? null;
 
+  // Traits already present on the player's board for instant synergy resonance badges in shop
+  const boardTraitSet = useMemo(() => {
+    const s = new Set<TraitId>();
+    for (const u of units) {
+      if (u.location.type !== 'board') continue;
+      const def = UNITS[u.defId];
+      if (!def) continue;
+      for (const t of def.traits) s.add(t);
+    }
+    return s;
+  }, [units]);
+
+  const activeCraftSourceIdx = draggingBagIndex ?? selectedBagIndex;
+  const activeCraftSourceId =
+    activeCraftSourceIdx !== null ? itemBag[activeCraftSourceIdx] ?? null : null;
+
+  const draggingDef = draggingUnit ? UNITS[draggingUnit.defId] : null;
+  const draggingRefund = draggingUnit ? getSellValue(draggingUnit) : 0;
+
   return (
     <section className="w-full max-w-[1320px] mx-auto px-2 sm:px-3 pb-2.5 shrink-0">
-      <div className="rounded-2xl bg-gradient-to-b from-[#fffcf5]/96 to-[#f5ecd9]/98 border-2 border-amber-300/80 shadow-[0_12px_36px_rgba(146,104,45,0.18)] p-2 sm:p-2.5 flex flex-col lg:flex-row gap-2.5 items-stretch">
+      <div className="relative rounded-2xl bg-gradient-to-b from-[#fffcf5]/96 to-[#f5ecd9]/98 border-2 border-amber-300/80 shadow-[0_12px_36px_rgba(146,104,45,0.18)] p-2 sm:p-2.5 flex flex-col lg:flex-row gap-2.5 items-stretch">
         {/* Left Action Dock */}
         <div className="w-full lg:w-[172px] shrink-0 flex flex-row lg:flex-col gap-1.5 justify-between">
           <button
@@ -128,14 +148,49 @@ export const BenchAndShop: React.FC<BenchAndShopProps> = ({
           </button>
         </div>
 
-        {/* Center: 5 Bright Illustrated 3D Figurine Hero Cards */}
-        <div className="flex-1 grid grid-cols-2 sm:grid-cols-5 gap-2">
+        {/* Center: 5 Trait-Color-Coded Illustrated Hero Cards (or Drop-to-Sell Banner while dragging a hero) */}
+        <div className="relative flex-1 grid grid-cols-2 sm:grid-cols-5 gap-2">
+          {draggingUnit && draggingDef && isPrep && (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setSellZoneHover(true);
+              }}
+              onDragLeave={() => setSellZoneHover(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setSellZoneHover(false);
+                onDropSellUnit();
+              }}
+              className={`absolute inset-0 z-30 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1.5 transition backdrop-blur-sm ${
+                sellZoneHover
+                  ? 'bg-rose-500/92 border-yellow-300 text-white scale-[1.01] shadow-2xl'
+                  : 'bg-gradient-to-r from-rose-500/86 via-orange-500/86 to-amber-500/86 border-amber-200 text-white shadow-xl'
+              }`}
+            >
+              <div className="flex items-center gap-2 text-base sm:text-lg font-black drop-shadow">
+                <Trash2 className="w-5 h-5" />
+                <span>
+                  松手出售「{draggingDef.name} {'★'.repeat(draggingUnit.star)}」
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 font-mono text-sm">
+                  +{draggingRefund} 金
+                </span>
+              </div>
+              <div className="text-xs font-bold text-amber-100">
+                拖到棋盘与备战席外任意处松手均可出售{draggingUnit.items.length > 0 ? ' · 已穿戴插件自动退回装备栏' : ' · 按 Esc 取消'}
+              </div>
+            </div>
+          )}
+
           {shop.map((slot) => {
             if (slot.purchased || !slot.defId) {
               return (
                 <div
                   key={slot.slotIndex}
-                  className="rounded-xl border border-amber-200/80 bg-amber-50/50 flex items-center justify-center text-[11px] font-semibold text-amber-800/40 min-h-[138px]"
+                  className="rounded-xl border border-amber-200/80 bg-amber-50/50 flex items-center justify-center text-[11px] font-semibold text-amber-800/40 min-h-[144px]"
                 >
                   已售罄
                 </div>
@@ -143,69 +198,118 @@ export const BenchAndShop: React.FC<BenchAndShopProps> = ({
             }
 
             const def = UNITS[slot.defId];
-            const theme = COST_CARD_THEME[def.cost];
+            const primaryTrait = getPrimaryOriginTrait(def.traits);
             const check = canPurchaseUnit(slot.defId, units, gold);
             const ownedSame = units.filter((u) => u.defId === slot.defId && u.star === 1).length;
             const isPairHighlight = check.willStarUp !== null;
             const isBlueprintRec = bp?.coreUnitIds.includes(slot.defId);
+            const sharedTraits = def.traits.filter((t) => boardTraitSet.has(t));
+            const isTraitLit = Boolean(highlightedTraitId && def.traits.includes(highlightedTraitId));
+            const isTraitDimmed = Boolean(highlightedTraitId && !isTraitLit);
+            const accentColor = isTraitLit && highlightedTraitId
+              ? TRAITS[highlightedTraitId].color
+              : primaryTrait.color;
 
             return (
               <button
                 key={slot.slotIndex}
                 disabled={!isPrep || !check.canBuy}
                 onClick={() => onBuyUnit(slot.slotIndex)}
-                title={`${def.name} (${def.chapter})\n技能：${def.skillDesc}`}
-                className={`group relative rounded-xl border-2 overflow-hidden bg-gradient-to-b ${theme.bg} ${
-                  isPairHighlight
-                    ? 'border-amber-400 pair-gold-glow'
-                    : ownedSame === 1
-                      ? 'border-sky-400'
-                      : theme.border
-                } flex flex-col justify-between min-h-[138px] text-left transition-transform hover:-translate-y-0.5 cursor-pointer disabled:opacity-45 disabled:hover:translate-y-0 shadow-sm`}
+                title={`${def.name} (${def.chapter})\n主架构流派：${primaryTrait.name}\n技能：${def.skillDesc}`}
+                style={{
+                  borderColor: isPairHighlight
+                    ? '#f59e0b'
+                    : isTraitLit
+                      ? accentColor
+                      : hexToRgba(accentColor, ownedSame === 1 ? 0.95 : 0.55),
+                  background: `linear-gradient(180deg, ${hexToRgba(accentColor, isTraitLit ? 0.22 : 0.12)} 0%, ${hexToRgba(accentColor, 0.04)} 64%, #ffffff 100%)`,
+                  boxShadow: isTraitLit
+                    ? `0 0 0 2px ${hexToRgba(accentColor, 0.45)}, 0 8px 18px ${hexToRgba(accentColor, 0.25)}`
+                    : undefined,
+                }}
+                className={`group relative rounded-xl border-2 overflow-hidden flex flex-col justify-between min-h-[144px] text-left transition-all hover:-translate-y-0.5 cursor-pointer disabled:opacity-45 disabled:hover:translate-y-0 shadow-sm ${
+                  isPairHighlight ? 'pair-gold-glow' : ''
+                } ${isTraitDimmed ? 'opacity-40 scale-[0.98]' : ''}`}
               >
+                {/* Top Same-Color-Family Origin Header Strip */}
+                <div
+                  className="h-1.5 w-full shrink-0"
+                  style={{ backgroundColor: accentColor }}
+                />
+
                 {isPairHighlight ? (
-                  <span className="absolute top-1.5 left-1.5 z-20 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center gap-0.5 shadow">
+                  <span className="absolute top-2.5 left-1.5 z-20 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center gap-0.5 shadow">
                     <Sparkles className="w-2.5 h-2.5" />
                     升{check.willStarUp}★
                   </span>
+                ) : isTraitLit && highlightedTraitId ? (
+                  <span
+                    className="absolute top-2.5 left-1.5 z-20 px-1.5 py-0.5 rounded-full text-white text-[9px] font-black shadow"
+                    style={{ backgroundColor: accentColor }}
+                  >
+                    {TRAITS[highlightedTraitId].icon} 同羁绊
+                  </span>
                 ) : isBlueprintRec ? (
-                  <span className="absolute top-1.5 left-1.5 z-20 px-1.5 py-0.5 rounded-full bg-sky-500 text-white text-[9px] font-black shadow">
+                  <span className="absolute top-2.5 left-1.5 z-20 px-1.5 py-0.5 rounded-full bg-sky-500 text-white text-[9px] font-black shadow">
                     推荐
+                  </span>
+                ) : sharedTraits.length > 0 ? (
+                  <span
+                    className="absolute top-2.5 left-1.5 z-20 px-1.5 py-0.5 rounded-full text-[9px] font-black shadow-sm border"
+                    style={{
+                      backgroundColor: '#ffffff',
+                      borderColor: hexToRgba(TRAITS[sharedTraits[0]].color, 0.55),
+                      color: TRAITS[sharedTraits[0]].color,
+                    }}
+                  >
+                    共鸣×{sharedTraits.length}
                   </span>
                 ) : null}
 
                 <span
-                  className={`absolute top-1.5 right-1.5 z-20 px-1.5 py-0.5 rounded-md text-[10px] font-mono font-black flex items-center gap-0.5 shadow ${theme.badge}`}
+                  className={`absolute top-2.5 right-1.5 z-20 px-1.5 py-0.5 rounded-md text-[10px] font-mono font-black flex items-center gap-0.5 shadow ${COST_BADGE_CLASS[def.cost]}`}
                 >
                   <Coins className="w-2.5 h-2.5" />
                   {def.cost}
                 </span>
 
-                <div className="relative flex-1 flex items-center justify-center pt-2 px-2 overflow-hidden">
+                <div className="relative flex-1 flex items-center justify-center pt-1.5 px-2 overflow-hidden">
                   <div
-                    className="absolute inset-x-4 bottom-0 h-12 rounded-full blur-xl opacity-30 group-hover:opacity-50 transition"
-                    style={{ backgroundColor: theme.glow }}
+                    className="absolute inset-x-4 bottom-0 h-12 rounded-full blur-xl opacity-35 group-hover:opacity-60 transition"
+                    style={{ backgroundColor: accentColor }}
                   />
                   <img
                     src={getUnitSpriteUrl(def.id, 'player')}
                     alt={def.name}
-                    className="relative z-10 h-[86px] w-[86px] object-contain drop-shadow-[0_6px_8px_rgba(30,41,59,0.28)] group-hover:scale-105 transition-transform"
+                    className="relative z-10 h-[84px] w-[84px] object-contain drop-shadow-[0_6px_8px_rgba(30,41,59,0.28)] group-hover:scale-105 transition-transform"
                   />
                 </div>
 
-                <div className="relative z-10 bg-white/92 border-t border-slate-200/80 px-2 py-1.5">
-                  <div className="text-xs font-black text-slate-900 truncate">{def.name}</div>
-                  <div className="flex flex-wrap items-center gap-0.5 mt-0.5">
+                <div className="relative z-10 bg-white/95 border-t border-slate-200/80 px-2 py-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-black text-slate-900 truncate">{def.name}</span>
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: primaryTrait.color }}
+                      title={`主流派：${primaryTrait.name}`}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-0.5 mt-1">
                     {def.traits.map((tId) => {
                       const tr = TRAITS[tId];
+                      const activeOnBoard = boardTraitSet.has(tId);
+                      const highlighted = highlightedTraitId === tId;
                       return (
                         <span
                           key={tId}
-                          className={`text-[9px] font-bold px-1 py-0.5 rounded truncate ${
-                            tr.category === 'role'
-                              ? 'text-sky-800 bg-sky-100/90'
-                              : 'text-slate-700 bg-amber-50/90'
-                          }`}
+                          style={{
+                            backgroundColor: highlighted || activeOnBoard
+                              ? tr.color
+                              : hexToRgba(tr.color, 0.14),
+                            color: highlighted || activeOnBoard ? '#ffffff' : tr.color,
+                            borderColor: hexToRgba(tr.color, 0.5),
+                          }}
+                          className="text-[9px] font-extrabold px-1 py-0.5 rounded border truncate leading-tight"
                         >
                           {tr.icon}
                           {tr.name.slice(0, 3)}
@@ -219,9 +323,9 @@ export const BenchAndShop: React.FC<BenchAndShopProps> = ({
           })}
         </div>
 
-        {/* Right Compact Plugin Bag */}
-        <div className="w-full lg:w-[164px] shrink-0 rounded-xl bg-white/85 border border-amber-200 p-2 flex flex-col justify-between shadow-inner">
-          <div className="flex items-center justify-between text-[10px] mb-1.5">
+        {/* Right Compact Plugin Bag (supports Drag-to-Combine inside bag & Drag/Click to Equip!) */}
+        <div className="w-full lg:w-[178px] shrink-0 rounded-xl bg-white/88 border border-amber-200 p-2 flex flex-col justify-between shadow-inner">
+          <div className="flex items-center justify-between text-[10px] mb-1">
             <span className="font-extrabold text-amber-900">智能体插件 ({itemBag.length})</span>
             {selectedBagIndex !== null && (
               <button
@@ -242,38 +346,121 @@ export const BenchAndShop: React.FC<BenchAndShopProps> = ({
               itemBag.map((id, idx) => {
                 const item = ITEMS[id];
                 const isPicked = selectedBagIndex === idx;
-                const craftRes =
+                const isBeingDragged = draggingBagIndex === idx;
+                const craftWithActive =
+                  activeCraftSourceIdx !== null &&
+                  activeCraftSourceIdx !== idx &&
+                  activeCraftSourceId
+                    ? findRecipeResult(activeCraftSourceId, id)
+                    : null;
+                const isHoverCraftTarget = hoveredBagTarget === idx && Boolean(craftWithActive);
+                const craftResOnUnit =
                   selectedUnitObj && isPicked ? previewItemCombine(selectedUnitObj.items, id) : null;
 
                 return (
                   <button
                     key={`${id}_${idx}`}
                     disabled={!isPrep}
-                    onClick={() => onSelectBagItem(isPicked ? null : idx)}
-                    title={`${item.name}\n${item.effectSummary}\n${
-                      craftRes ? `对选中英雄合成：${ITEMS[craftRes].name}` : '点击后再点英雄穿戴，两件散件自动合成'
+                    draggable={isPrep}
+                    onDragStart={(e) => {
+                      if (!isPrep) return;
+                      e.stopPropagation();
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', `bag:${idx}`);
+                      onDragBagItemStart(idx);
+                    }}
+                    onDragEnd={() => {
+                      setHoveredBagTarget(null);
+                      onDragBagItemEnd();
+                    }}
+                    onDragOver={(e) => {
+                      if (draggingBagIndex === null || draggingBagIndex === idx) return;
+                      const preview = findRecipeResult(itemBag[draggingBagIndex], id);
+                      if (preview) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setHoveredBagTarget(idx);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (hoveredBagTarget === idx) setHoveredBagTarget(null);
+                    }}
+                    onDrop={(e) => {
+                      if (draggingBagIndex === null || draggingBagIndex === idx) return;
+                      const preview = findRecipeResult(itemBag[draggingBagIndex], id);
+                      if (preview) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onCombineBagItems(draggingBagIndex, idx);
+                        setHoveredBagTarget(null);
+                        onDragBagItemEnd();
+                      }
+                    }}
+                    onClick={() => {
+                      if (selectedBagIndex !== null && selectedBagIndex !== idx) {
+                        const pairCraft = findRecipeResult(itemBag[selectedBagIndex], id);
+                        if (pairCraft) {
+                          onCombineBagItems(selectedBagIndex, idx);
+                          onSelectBagItem(null);
+                          return;
+                        }
+                      }
+                      onSelectBagItem(isPicked ? null : idx);
+                    }}
+                    title={`${item.name}（${item.isBase ? '散件 · 可拖到另一散件上直接合成' : '成装'}）\n${item.effectSummary}\n${
+                      craftWithActive
+                        ? `可合成：${ITEMS[craftWithActive].icon} ${ITEMS[craftWithActive].name}`
+                        : craftResOnUnit
+                          ? `对选中英雄合成：${ITEMS[craftResOnUnit].name}`
+                          : '拖拽到另一散件可直接合成，或拖/点英雄穿戴'
                     }`}
-                    className={`relative h-10 rounded-lg border flex flex-col items-center justify-center transition cursor-pointer ${
-                      isPicked
-                        ? 'bg-amber-100 border-amber-500 scale-105 shadow'
-                        : 'bg-amber-50/50 border-amber-200 hover:border-amber-400'
+                    className={`relative h-10 rounded-lg border flex flex-col items-center justify-center transition cursor-grab active:cursor-grabbing ${
+                      isBeingDragged
+                        ? 'opacity-45 border-amber-400 bg-amber-100'
+                        : isHoverCraftTarget
+                          ? 'bg-amber-200 border-orange-500 scale-110 shadow-md ring-2 ring-amber-400/60'
+                          : craftWithActive
+                            ? 'bg-amber-50 border-amber-500 ring-1 ring-amber-400/70'
+                            : isPicked
+                              ? 'bg-amber-100 border-amber-500 scale-105 shadow'
+                              : !item.isBase
+                                ? 'bg-gradient-to-b from-amber-50 to-orange-50 border-amber-400 hover:border-orange-500'
+                                : 'bg-amber-50/45 border-amber-200 hover:border-amber-400'
                     }`}
                   >
                     <span className="text-base leading-none">{item.icon}</span>
                     <span className="text-[8px] font-semibold text-slate-700 truncate max-w-full px-0.5 mt-0.5">
                       {item.name.slice(0, 4)}
                     </span>
+                    {!item.isBase && (
+                      <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 border border-white" />
+                    )}
+                    {isHoverCraftTarget && craftWithActive && (
+                      <span className="absolute -top-5 left-1/2 -translate-x-1/2 z-40 px-1.5 py-0.5 rounded bg-orange-500 text-white text-[9px] font-black whitespace-nowrap shadow-lg pointer-events-none">
+                        合:{ITEMS[craftWithActive].name.slice(0, 5)}
+                      </span>
+                    )}
                   </button>
                 );
               })
             )}
           </div>
 
-          {selectedBagIndex !== null && (
-            <div className="mt-1 text-[9px] font-bold text-amber-700 text-center animate-pulse">
-              点击场上或备战英雄装备
-            </div>
-          )}
+          <div className="mt-1 text-[9px] font-bold text-center truncate">
+            {draggingBagIndex !== null && hoveredBagTarget !== null && itemBag[draggingBagIndex] && itemBag[hoveredBagTarget] && findRecipeResult(itemBag[draggingBagIndex], itemBag[hoveredBagTarget]) ? (
+              <span className="text-orange-600">
+                松手合成：{ITEMS[findRecipeResult(itemBag[draggingBagIndex], itemBag[hoveredBagTarget])!].name}
+              </span>
+            ) : draggingBagIndex !== null ? (
+              <span className="text-amber-700 animate-pulse">拖到另一散件合成，或拖给英雄</span>
+            ) : selectedBagIndex !== null ? (
+              <span className="text-amber-700 animate-pulse">点另一散件合成，或点英雄穿戴</span>
+            ) : itemBag.filter((id) => ITEMS[id]?.isBase).length >= 2 ? (
+              <span className="text-slate-500">散件可互相拖拽直接合成成装</span>
+            ) : (
+              <span className="text-slate-400">拖拽或点击插件装备英雄</span>
+            )}
+          </div>
         </div>
       </div>
     </section>

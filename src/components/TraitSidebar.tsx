@@ -2,15 +2,17 @@ import React, { useState } from 'react';
 import { Compass, Cpu, Sparkles } from 'lucide-react';
 import { AUGMENTS } from '../data/augments';
 import { BLUEPRINTS } from '../data/blueprints';
-import { TRAITS } from '../data/traits';
+import { hexToRgba, TRAITS } from '../data/traits';
 import { ActiveTraitStatus } from '../engine/synergy';
-import { ArchitectureBusLink } from '../types/game';
+import { ArchitectureBusLink, TraitId } from '../types/game';
 
 interface TraitSidebarProps {
   activeTraits: ActiveTraitStatus[];
   busLinks: ArchitectureBusLink[];
   augments: string[];
   activeBlueprintId: string | null;
+  highlightedTraitId: TraitId | null;
+  onHighlightTrait: (id: TraitId | null) => void;
   onSelectBlueprint: (id: string | null) => void;
 }
 
@@ -45,9 +47,12 @@ export const TraitSidebar: React.FC<TraitSidebarProps> = ({
   busLinks,
   augments,
   activeBlueprintId,
+  highlightedTraitId,
+  onHighlightTrait,
   onSelectBlueprint,
 }) => {
   const [bpOpen, setBpOpen] = useState(false);
+  const [pinnedTraitId, setPinnedTraitId] = useState<TraitId | null>(null);
 
   const busCounts = busLinks.reduce<Record<string, number>>((acc, l) => {
     acc[l.type] = (acc[l.type] ?? 0) + 1;
@@ -62,47 +67,83 @@ export const TraitSidebar: React.FC<TraitSidebarProps> = ({
     const def = TRAITS[st.id];
     const isPrism = st.activeTierIndex >= 1;
     const isActive = st.activeTierIndex >= 0;
+    const isHighlighted = highlightedTraitId === st.id;
+    const isDimmed = Boolean(highlightedTraitId && highlightedTraitId !== st.id);
     const tierText = def.tiers.map((t) => t.count).join('/');
     const tooltip = `${def.name} · ${def.category === 'role' ? '职能职业' : '架构流派'} (${def.chapter})\n${def.tiers
       .map((t, i) => `${i === st.activeTierIndex ? '▶ ' : ''}[${t.count}] ${t.summary}`)
-      .join('\n')}\n原理：${def.plainExplain}`;
+      .join('\n')}\n原理：${def.plainExplain}\n提示：悬停或点击高亮场上与商店同羁绊英雄`;
 
     return (
       <div
         key={st.id}
         title={tooltip}
-        className={`flex items-center justify-between gap-1.5 px-2 py-1 rounded-xl border backdrop-blur-md transition cursor-help min-w-[132px] lg:min-w-0 shadow-sm ${
-          isPrism
-            ? 'bg-gradient-to-r from-amber-100 via-yellow-50 to-orange-50 border-amber-500 shadow-amber-400/35'
+        onMouseEnter={() => {
+          if (!pinnedTraitId) onHighlightTrait(st.id);
+        }}
+        onMouseLeave={() => {
+          if (!pinnedTraitId) onHighlightTrait(null);
+        }}
+        onClick={() => {
+          if (pinnedTraitId === st.id) {
+            setPinnedTraitId(null);
+            onHighlightTrait(null);
+          } else {
+            setPinnedTraitId(st.id);
+            onHighlightTrait(st.id);
+          }
+        }}
+        style={{
+          borderColor: isHighlighted
+            ? def.color
             : isActive
-              ? def.category === 'role'
-                ? 'bg-gradient-to-r from-sky-50 to-white border-sky-400 shadow-sky-300/20'
-                : 'bg-gradient-to-r from-amber-50 to-white border-amber-400 shadow-amber-300/25'
-              : 'bg-white/78 border-slate-200 opacity-85'
+              ? hexToRgba(def.color, isPrism ? 0.95 : 0.65)
+              : hexToRgba(def.color, 0.3),
+          background: isHighlighted
+            ? `linear-gradient(90deg, ${hexToRgba(def.color, 0.24)}, ${hexToRgba(def.color, 0.08)})`
+            : isActive
+              ? `linear-gradient(90deg, ${hexToRgba(def.color, isPrism ? 0.2 : 0.13)}, #ffffff)`
+              : `linear-gradient(90deg, ${hexToRgba(def.color, 0.06)}, rgba(255,255,255,0.88))`,
+          boxShadow: isHighlighted
+            ? `0 0 0 2px ${hexToRgba(def.color, 0.35)}, 0 4px 12px ${hexToRgba(def.color, 0.22)}`
+            : isPrism
+              ? `0 3px 10px ${hexToRgba(def.color, 0.24)}`
+              : undefined,
+        }}
+        className={`relative overflow-hidden flex items-center justify-between gap-1.5 pl-2.5 pr-2 py-1 rounded-xl border backdrop-blur-md transition cursor-pointer min-w-[136px] lg:min-w-0 shadow-sm ${
+          isDimmed ? 'opacity-55' : ''
         }`}
       >
+        <span
+          className="absolute left-0 top-0 bottom-0 w-1.5"
+          style={{ backgroundColor: def.color, opacity: isActive || isHighlighted ? 1 : 0.45 }}
+        />
         <div className="flex items-center gap-1.5 min-w-0">
           <span
-            className={`w-5 h-5 rounded-md flex items-center justify-center text-xs shrink-0 ${
-              isPrism ? 'bg-amber-400/30' : isActive ? 'bg-amber-100' : 'bg-slate-100'
-            }`}
+            className="w-5 h-5 rounded-md flex items-center justify-center text-xs shrink-0"
+            style={{
+              backgroundColor: hexToRgba(def.color, isActive ? 0.22 : 0.12),
+            }}
           >
             {def.icon}
           </span>
-          <span className={`text-[11px] font-extrabold truncate ${isActive ? 'text-slate-900' : 'text-slate-600'}`}>
+          <span className={`text-[11px] font-extrabold truncate ${isActive || isHighlighted ? 'text-slate-900' : 'text-slate-600'}`}>
             {def.name}
           </span>
         </div>
         <span
-          className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md shrink-0 ${
-            isPrism
-              ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black'
-              : isActive
-                ? def.category === 'role'
-                  ? 'bg-sky-500 text-white font-extrabold'
-                  : 'bg-amber-400 text-white font-extrabold'
-                : 'bg-slate-100 text-slate-500 font-semibold'
-          }`}
+          className="text-[10px] font-mono px-1.5 py-0.5 rounded-md shrink-0 font-extrabold"
+          style={
+            isActive
+              ? {
+                  backgroundColor: def.color,
+                  color: '#ffffff',
+                }
+              : {
+                  backgroundColor: hexToRgba(def.color, 0.12),
+                  color: def.color,
+                }
+          }
         >
           {st.count}/{tierText}
         </span>
