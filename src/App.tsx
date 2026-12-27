@@ -533,6 +533,7 @@ export default function App() {
         <RoundReviewModal
           waveDef={g.currentWaveDef}
           recording={g.combatRecording}
+          activeTraits={g.activeTraits}
           previousMetrics={g.previousAttemptMetrics}
           activePromptCommand={g.activePromptCommand}
           onDebugRetry={g.debugRetryWave}

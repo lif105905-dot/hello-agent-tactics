@@ -8,6 +8,7 @@ import { simulateCombat } from '../combat';
 import { areHexesAdjacent, findNextStep, hexDistance, hexKey } from '../hex';
 import { LEVEL_SHOP_ODDS, MAX_LEVEL, resolveStarUps, rollShop } from '../shop';
 import { computeActiveTraits, equipItemOnUnit } from '../synergy';
+import { diagnoseCombatResult } from '../diagnosis';
 import { computeArchitectureBuses } from '../wiring';
 
 function makeUnit(
@@ -199,5 +200,49 @@ describe('Deterministic Combat Physics & Pedagogical Causality', () => {
     expect(res.metrics.injectionsSucceeded).toBe(0);
     expect(res.metrics.injectionsBlocked).toBeGreaterThan(0);
     expect(res.metrics.winner).toBe('player');
+    expect(res.metrics.bossPhase2Count).toBeGreaterThan(0);
+  });
+
+  it('activates dual-axis role traits, summons A2A drone at 4 Protocol, and diagnoses naive defeats', () => {
+    const protocol4Board = [
+      makeUnit('p1', 'plansolve', 3, 0, 2),
+      makeUnit('p2', 'langgraph', 3, 1, 2),
+      makeUnit('p3', 'mcp', 2, 2, 2),
+      makeUnit('p4', 'a2a', 2, 3, 2),
+    ];
+    const traits = computeActiveTraits(protocol4Board);
+    expect(traits.find((t) => t.id === 'protocol')?.activeTierIndex).toBe(1);
+    expect(traits.find((t) => t.id === 'caster')?.activeTierIndex).toBe(0);
+
+    const rec = simulateCombat({
+      boardUnits: protocol4Board,
+      wave: 10,
+      augments: [],
+      promptCommand: null,
+      winsSoFar: 9,
+      seed: 4242,
+    });
+    expect(rec.frames[0].units.some((u) => u.isSummon && u.defId === 'a2a_drone')).toBe(true);
+
+    // Naive comp on Wave 9 without GSSC must lose and trigger Context Rot diagnosis
+    const naiveW9 = [
+      makeUnit('n1', 'sensor', 2, 0, 2),
+      makeUnit('n2', 'react', 3, 0, 2),
+      makeUnit('n3', 'rag', 3, 2, 2),
+      makeUnit('n4', 'plansolve', 3, 4, 2),
+      makeUnit('n5', 'prompter', 3, 5, 2),
+      makeUnit('n6', 'workmem', 2, 5, 2),
+    ];
+    const naiveRec = simulateCombat({
+      boardUnits: naiveW9,
+      wave: 9,
+      augments: [],
+      promptCommand: null,
+      winsSoFar: 8,
+      seed: 1001,
+    });
+    expect(naiveRec.metrics.winner).toBe('enemy');
+    const diags = diagnoseCombatResult(naiveRec, WAVES[8], computeActiveTraits(naiveW9), null);
+    expect(diags.some((d) => d.id === 'context_rot')).toBe(true);
   });
 });

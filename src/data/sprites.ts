@@ -106,6 +106,9 @@ export function getUnitSpriteUrl(defId: string, team: 'player' | 'enemy' = 'play
     const key = ENEMY_SPRITE_MAP[defId] ?? 'slime';
     return `${ASSET_BASE}assets/sprites/${key}.png`;
   }
+  if (defId === 'a2a_drone') {
+    return `${ASSET_BASE}assets/sprites/a2a.png`;
+  }
   return `${ASSET_BASE}assets/sprites/${defId}.png`;
 }
 

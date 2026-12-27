@@ -29,6 +29,8 @@ interface SimUnit {
   team: 'player' | 'enemy';
   star: 1 | 2 | 3;
   isBoss: boolean;
+  isSummon: boolean;
+  phase2Triggered: boolean;
   row: number;
   col: number;
   x: number;
@@ -58,6 +60,7 @@ interface SimUnit {
   vulnerableTicks: number;
   hijackedTicks: number;
   stunTicks: number;
+  grievousTicks: number;
   castingTicks: number;
   reactPhase: 0 | 1 | 2 | 3;
   items: ItemId[];
@@ -66,6 +69,7 @@ interface SimUnit {
   groundingSaveUsed: boolean;
   leastToMostStacks: number;
   episodicStacks: number;
+  castCount: number;
   damageDealt: number;
   skillName: string;
 }
@@ -79,8 +83,13 @@ export interface CombatSimulationInput {
   seed?: number;
 }
 
-const STAR_HP_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.78, 3: 2.95 };
-const STAR_DMG_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.58, 3: 2.45 };
+const STAR_HP_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.72, 3: 2.85 };
+const STAR_DMG_MULT: Record<1 | 2 | 3, number> = { 1: 1.0, 2: 1.52, 3: 2.35 };
+
+function unitHasTrait(u: SimUnit, trait: string): boolean {
+  if (u.isSummon) return trait === 'protocol' || trait === 'vanguard';
+  return Boolean(UNITS[u.defId]?.traits.includes(trait as never));
+}
 
 export function simulateCombat(input: CombatSimulationInput): CombatRecording {
   const { boardUnits, wave, augments, promptCommand, winsSoFar } = input;
@@ -101,6 +110,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
   const hasGaia = augSet.has('gaia_benchmark');
 
   const activeTraitCount = Object.values(traitTiers).filter((t) => t > 0).length;
+  const busAmp = traitTiers.orchestrator >= 1 ? 1.65 : 1;
 
   const units: SimUnit[] = [];
 
@@ -141,12 +151,12 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
 
     // Persistent bonuses
     if (inst.defId === 'episodic' && inst.episodicStacks > 0) {
-      maxHp += inst.episodicStacks * 110;
-      atk += inst.episodicStacks * 14;
+      maxHp += inst.episodicStacks * 105;
+      atk += inst.episodicStacks * 13;
     }
     if (hasMemPersist && winsSoFar > 0) {
-      maxHp += winsSoFar * 85;
-      atk += winsSoFar * 10;
+      maxHp += winsSoFar * 75;
+      atk += winsSoFar * 9;
     }
 
     // Item stats
@@ -168,11 +178,22 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       if (itemId === 'xml_firewall') shield += 320;
     }
 
-    // Traits, Augments, Buses & Prompt Command
+    // Dual-axis Traits, Augments, Buses & Prompt Command
     if (traitTiers.context === 1) maxManaPct -= 0.15;
     if (traitTiers.context >= 2) maxManaPct -= 0.3;
     if (traitTiers.paradigm >= 2) baseHalluc -= 0.15;
     if (traitTiers.alignment >= 2) baseHalluc -= 0.2;
+
+    if (traitTiers.vanguard >= 1 && def.traits.includes('vanguard')) {
+      shield += traitTiers.vanguard >= 2 ? 520 : 260;
+    } else if (traitTiers.vanguard >= 2) {
+      shield += 260;
+    }
+
+    if (traitTiers.caster >= 1 && def.traits.includes('caster')) {
+      critChance += traitTiers.caster >= 2 ? 0.25 : 0.15;
+    }
+
     if (hasLowTemp) {
       baseHalluc -= 0.15;
       critChance += 0.15;
@@ -181,8 +202,8 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       attackSpeed *= 1.12;
     }
     if (hasSftStart) startMana += 25;
-    if (bus.hasGsscPipe) attackSpeed *= 1.18;
-    if (bus.hasA2AMesh) shield += 160;
+    if (bus.hasGsscPipe) attackSpeed *= 1 + 0.18 * busAmp;
+    if (bus.hasA2AMesh) shield += 160 * busAmp;
     if (promptCommand) {
       baseHalluc += promptCommand.modifiers.hallucinationDelta;
       startMana += promptCommand.modifiers.startManaBonus;
@@ -200,6 +221,8 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       team: 'player',
       star: inst.star,
       isBoss: false,
+      isSummon: false,
+      phase2Triggered: false,
       row: inst.location.row,
       col: inst.location.col,
       x: inst.location.col,
@@ -218,7 +241,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       mana: cappedStartMana,
       maxMana,
       critChance: Math.min(0.95, critChance),
-      baseHallucination: Math.min(0.65, Math.max(0, baseHalluc)),
+      baseHallucination: Math.min(0.7, Math.max(0, baseHalluc)),
       hallucinationShield: 0,
       contextNoisePerSec: 0,
       promptInjectInterval: 0,
@@ -229,6 +252,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       vulnerableTicks: 0,
       hijackedTicks: 0,
       stunTicks: 0,
+      grievousTicks: 0,
       castingTicks: 0,
       reactPhase: 0,
       items: [...inst.items],
@@ -237,9 +261,90 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       groundingSaveUsed: false,
       leastToMostStacks: 0,
       episodicStacks: inst.episodicStacks,
+      castCount: 0,
       damageDealt: 0,
       skillName: def.skillName,
     });
+  }
+
+  // Protocol 4: Summon an A2A Collaborative Sub-Agent on an open player hex!
+  let summonedDrone: SimUnit | null = null;
+  if (traitTiers.protocol >= 2 && deployed.length > 0) {
+    const occupiedPlayerHexes = new Set(units.map((u) => hexKey(u.row, u.col)));
+    let spawnCoord: { row: number; col: number } | null = null;
+    for (const r of [2, 3]) {
+      for (const c of [2, 3, 1, 4, 0, 5]) {
+        if (!occupiedPlayerHexes.has(hexKey(r, c))) {
+          spawnCoord = { row: r, col: c };
+          break;
+        }
+      }
+      if (spawnCoord) break;
+    }
+    if (spawnCoord) {
+      const droneHp = 820 + wave * 120;
+      summonedDrone = {
+        uid: 'summon_a2a',
+        defId: 'a2a_drone',
+        name: 'A2A 协作子代理',
+        icon: '🤖',
+        color: '#a78bfa',
+        team: 'player',
+        star: 2,
+        isBoss: false,
+        isSummon: true,
+        phase2Triggered: false,
+        row: spawnCoord.row,
+        col: spawnCoord.col,
+        x: spawnCoord.col,
+        y: spawnCoord.row,
+        moveFromRow: spawnCoord.row,
+        moveFromCol: spawnCoord.col,
+        moveProgress: 1,
+        hp: droneHp,
+        maxHp: droneHp,
+        shield: 260,
+        atk: 62 + wave * 6,
+        ap: 100,
+        armor: 36,
+        attackSpeed: 0.92,
+        range: 2,
+        mana: 20,
+        maxMana: 70,
+        critChance: 0.18,
+        baseHallucination: 0.02,
+        hallucinationShield: 0,
+        contextNoisePerSec: 0,
+        promptInjectInterval: 0,
+        promptInjectCooldown: 999,
+        regenPerSec: 0,
+        attackCooldown: 0.3,
+        alive: true,
+        vulnerableTicks: 0,
+        hijackedTicks: 0,
+        stunTicks: 0,
+        grievousTicks: 0,
+        castingTicks: 0,
+        reactPhase: 0,
+        items: [],
+        bus: { hasToolBus: true, hasGsscPipe: false, reflectorUid: null, hasA2AMesh: true, busCount: 1 },
+        antiInject: true,
+        groundingSaveUsed: false,
+        leastToMostStacks: 0,
+        episodicStacks: 0,
+        castCount: 0,
+        damageDealt: 0,
+        skillName: '子代理协同护盾',
+      };
+      // Share anti-inject & shield with adjacent allies
+      for (const ally of units) {
+        if (ally.team === 'player' && hexDistance(summonedDrone, ally) === 1) {
+          ally.antiInject = true;
+          ally.shield += 150;
+        }
+      }
+      units.push(summonedDrone);
+    }
   }
 
   // Protocol contract item adjacency shield/mitigation bonus
@@ -265,6 +370,8 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       team: 'enemy',
       star: spec.isBoss ? 3 : 1,
       isBoss: Boolean(spec.isBoss),
+      isSummon: false,
+      phase2Triggered: false,
       row: spec.row,
       col: spec.col,
       x: spec.col,
@@ -287,13 +394,14 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       hallucinationShield: spec.hallucinationShield ?? 0,
       contextNoisePerSec: spec.contextNoisePerSec ?? 0,
       promptInjectInterval: spec.promptInjectInterval ?? 0,
-      promptInjectCooldown: spec.promptInjectInterval ? Math.min(1.4, spec.promptInjectInterval * 0.35) : 999,
+      promptInjectCooldown: spec.promptInjectInterval ? Math.min(1.6, spec.promptInjectInterval * 0.35) : 999,
       regenPerSec: spec.regenPerSec ?? 0,
-      attackCooldown: 0.35 + rng() * 0.25,
+      attackCooldown: 0.3 + rng() * 0.22,
       alive: true,
       vulnerableTicks: 0,
       hijackedTicks: 0,
       stunTicks: 0,
+      grievousTicks: 0,
       castingTicks: 0,
       reactPhase: 0,
       items: [],
@@ -302,6 +410,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       groundingSaveUsed: false,
       leastToMostStacks: 0,
       episodicStacks: 0,
+      castCount: 0,
       damageDealt: 0,
       skillName: spec.skillName,
     });
@@ -313,9 +422,12 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
   let traceSeq = 0;
   let contextLoad = 12; // starts clean at 12%
   let contextOverflowTicks = 0;
+  let contextScavengeCd = 0;
+  let contextHasteTicks = 0;
   let alignmentStacks = 0;
   let paradigmApBonus = 0;
   let memoryTimeBonus = 0;
+  let memoryReviveUsed = false;
 
   // Metrics
   let totalAttacks = 0;
@@ -326,6 +438,10 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
   let reflectionsTriggered = 0;
   let injectionsBlocked = 0;
   let injectionsSucceeded = 0;
+  let enemyHealedTotal = 0;
+  let bossPhase2Count = 0;
+  let traitProcs = summonedDrone ? 1 : 0;
+  let frontlineDeathSec: number | null = null;
 
   const contextRateMult = Math.max(
     0.25,
@@ -340,7 +456,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
     summary: string,
     detail: string,
   ) => {
-    if (traces.length >= 26) return; // keep trace list crisp & readable
+    if (traces.length >= 30) return;
     traces.push({
       id: `tr_${++traceSeq}`,
       tick,
@@ -348,7 +464,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       category,
       actorUid: actor.uid,
       actorName: actor.name,
-      unitDefId: actor.team === 'player' ? actor.defId : undefined,
+      unitDefId: actor.team === 'player' && !actor.isSummon ? actor.defId : undefined,
       summary,
       detail,
     });
@@ -361,11 +477,13 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
 
     if (contextLoad >= 100 && contextOverflowTicks <= 0) {
       overflowCount += 1;
-      contextOverflowTicks = 44; // 2.2s stall
+      contextOverflowTicks = 52; // 2.6s stall
       contextLoad = 68;
       for (const p of units) {
         if (p.team === 'player' && p.alive) {
-          p.mana = Math.max(0, Math.round(p.mana * 0.6));
+          p.mana = Math.max(0, Math.round(p.mana * 0.5));
+          const burn = Math.round(p.maxHp * 0.08);
+          p.hp = Math.max(1, p.hp - burn);
         }
       }
       const victim = units.find((u) => u.team === 'player' && u.alive);
@@ -374,8 +492,8 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
           tick,
           'Context',
           source ?? victim,
-          'CONTEXT OVERFLOW 爆窗！全队停顿 1.5s',
-          '上下文负荷冲破 100%，触发窗口截断卡顿；建议上阵 GSSC 压缩官或选用 GSSC 精选提示词。',
+          'CONTEXT OVERFLOW 爆窗！全队停顿 2.6s 并灼烧血量与法力',
+          '上下文负荷冲破 100%，触发窗口截断卡顿；上阵 GSSC 压缩官、拉琥珀色管道或凑 4 上下文框架可根治。',
         );
         frameVfx.push({
           id: `vfx_${++vfxSeq}`,
@@ -392,6 +510,124 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
     }
   };
 
+  const attemptPromptInjection = (
+    caster: SimUnit,
+    tick: number,
+    frameVfx: VisualEffectEvent[],
+    maxTargets = 1,
+  ) => {
+    const candidates = units
+      .filter((p) => p.alive && p.team === 'player' && p.hijackedTicks <= 0)
+      .sort((a, b) => (a.antiInject ? 1 : 0) - (b.antiInject ? 1 : 0) || b.atk - a.atk)
+      .slice(0, maxTargets);
+
+    for (const victim of candidates) {
+      if (victim.antiInject) {
+        injectionsBlocked += 1;
+        frameVfx.push({
+          id: `vfx_${++vfxSeq}`,
+          tick,
+          kind: 'inject_blocked',
+          fromX: caster.x,
+          fromY: caster.y,
+          toX: victim.x,
+          toY: victim.y,
+          color: '#34d399',
+          text: '🛡️ 注入已拦截',
+        });
+        pushTrace(
+          tick,
+          'Security',
+          victim,
+          `成功拦截 ${caster.name} 的 Prompt Injection 劫持！`,
+          'XML 防注入墙 / A2A 协同网守住了系统指令优先级，防止核心反水。',
+        );
+      } else {
+        injectionsSucceeded += 1;
+        victim.hijackedTicks = 56; // 2.8s friendly fire!
+        frameVfx.push({
+          id: `vfx_${++vfxSeq}`,
+          tick,
+          kind: 'inject_hijack',
+          fromX: caster.x,
+          fromY: caster.y,
+          toX: victim.x,
+          toY: victim.y,
+          color: '#f43f5e',
+          text: '⚠️ 提示注入反水!',
+        });
+        pushTrace(
+          tick,
+          'Security',
+          victim,
+          `${victim.name} 遭到 Prompt Injection 劫持反水 2.8 秒！`,
+          '未配置 XML 防注入墙或 A2A 协同网，外部恶意文本覆写了系统规则。',
+        );
+      }
+    }
+  };
+
+  const triggerBossPhase2 = (boss: SimUnit, tick: number, frameVfx: VisualEffectEvent[]) => {
+    boss.phase2Triggered = true;
+    bossPhase2Count += 1;
+    const barrier = Math.round(boss.maxHp * 0.18);
+    boss.shield += barrier;
+    boss.attackSpeed *= 1.18;
+
+    let phaseMsg = 'Boss 狂暴护盾激活！';
+    if (wave <= 4) {
+      boss.hallucinationShield = Math.max(boss.hallucinationShield, 0.55);
+      boss.regenPerSec += 55;
+      phaseMsg = '二阶段：幻觉迷宫重启 + 高额回血！';
+    } else if (wave <= 8) {
+      boss.hallucinationShield = Math.max(boss.hallucinationShield, 0.58);
+      boss.regenPerSec += 45;
+      addContext(18, tick, frameVfx, boss);
+      phaseMsg = '二阶段：记忆抹除盾 58% + 噪音涌入！';
+    } else if (wave <= 12) {
+      boss.hallucinationShield = Math.max(boss.hallucinationShield, 0.65);
+      addContext(24, tick, frameVfx, boss);
+      phaseMsg = '二阶段：刷榜伪证壁垒 + 上下文冲击！';
+    } else if (wave === 13) {
+      boss.hallucinationShield = Math.max(boss.hallucinationShield, 0.58);
+      addContext(22, tick, frameVfx, boss);
+      phaseMsg = '二阶段：行程雪崩冲突！';
+    } else if (wave === 14) {
+      boss.hallucinationShield = Math.max(boss.hallucinationShield, 0.7);
+      addContext(28, tick, frameVfx, boss);
+      phaseMsg = '二阶段：70% 深研伪证网 + 文献海啸！';
+    } else if (wave === 15) {
+      addContext(24, tick, frameVfx, boss);
+      attemptPromptInjection(boss, tick, frameVfx, 2);
+      phaseMsg = '二阶段：双目标提示注入劫持！';
+    } else {
+      boss.hallucinationShield = Math.max(boss.hallucinationShield, 0.65);
+      boss.regenPerSec += 110;
+      addContext(30, tick, frameVfx, boss);
+      attemptPromptInjection(boss, tick, frameVfx, 2);
+      phaseMsg = '终局二阶段：全栈熵增狂暴！';
+    }
+
+    frameVfx.push({
+      id: `vfx_${++vfxSeq}`,
+      tick,
+      kind: 'boss_phase2',
+      fromX: boss.x,
+      fromY: boss.y,
+      toX: boss.x,
+      toY: boss.y,
+      color: '#f43f5e',
+      text: `🔥 ${phaseMsg}`,
+    });
+    pushTrace(
+      tick,
+      'Align',
+      boss,
+      `${boss.name} 血量跌破 50% -> ${phaseMsg}`,
+      'Boss 二阶段强化该章节核心难题，检验阵容羁绊、总线与克制手段是否扎实。',
+    );
+  };
+
   const applyDamage = (
     attacker: SimUnit,
     target: SimUnit,
@@ -401,6 +637,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
     tick: number,
     frameVfx: VisualEffectEvent[],
     labelPrefix = '',
+    isSecondary = false,
   ): number => {
     if (!target.alive) return 0;
 
@@ -409,29 +646,57 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
     // Player global damage modifiers
     if (attacker.team === 'player') {
       dmg *= promptDmgMult;
-      if (attacker.bus.hasToolBus) dmg *= 1.15;
+      if (attacker.bus.hasToolBus) dmg *= 1 + 0.15 * busAmp;
       if (hasMcpEco && attacker.bus.busCount > 0) dmg *= 1.15;
-      if (hasGaia && target.isBoss) dmg *= 1.2;
+      if (hasGaia && target.isBoss) dmg *= 1.22;
       if (alignmentStacks > 0) {
         const perStack = traitTiers.alignment >= 2 ? 0.14 : 0.08;
         dmg *= 1 + Math.min(0.65, alignmentStacks * perStack);
       }
       if (memoryTimeBonus > 0) dmg *= 1 + memoryTimeBonus;
       if (attacker.leastToMostStacks > 0) dmg *= 1 + attacker.leastToMostStacks * 0.15;
+
+      // Ungrounded attack grazing a Hallucination Shield deals 25% less damage
+      if (!isGrounded && target.hallucinationShield > 0) {
+        dmg *= 0.75;
+      }
+
+      // Grounded Executor trait: Grievous Wounds + bonus pierce true damage
+      if (traitTiers.executor >= 1 && unitHasTrait(attacker, 'executor')) {
+        target.grievousTicks = Math.max(target.grievousTicks, 80);
+        if (!isSecondary) {
+          const bonusPct =
+            traitTiers.executor >= 2
+              ? target.hallucinationShield > 0
+                ? 0.3
+                : 0.18
+              : 0.12;
+          dmg *= 1 + bonusPct;
+        }
+      }
     }
 
     // Vulnerability & mitigation
-    if (target.vulnerableTicks > 0) dmg *= 1.28;
-    if (target.bus.hasA2AMesh) dmg *= 0.88;
+    if (target.vulnerableTicks > 0) dmg *= 1.3;
+    if (target.bus.hasA2AMesh) dmg *= traitTiers.orchestrator >= 1 ? 0.78 : 0.88;
+    if (target.team === 'player' && traitTiers.vanguard >= 2 && unitHasTrait(target, 'vanguard')) {
+      dmg *= 0.85;
+    }
     if (!isTrueDamage) {
       const mitigation = 100 / (100 + Math.max(0, target.armor));
       dmg *= mitigation;
     }
 
     // Crit roll
-    const isCrit = isGrounded && (rng() < attacker.critChance || attacker.items.includes('self_consistency'));
+    const isCrit =
+      !isSecondary &&
+      isGrounded &&
+      (rng() < attacker.critChance || attacker.items.includes('self_consistency'));
     if (isCrit) {
-      const critMult = traitTiers.paradigm >= 2 ? 1.55 : 1.32;
+      let critMult = traitTiers.paradigm >= 2 ? 1.5 : 1.32;
+      if (attacker.team === 'player' && traitTiers.caster >= 2 && unitHasTrait(attacker, 'caster')) {
+        critMult += 0.35;
+      }
       dmg *= critMult;
       if (attacker.team === 'player') groundedCrits += 1;
     }
@@ -463,6 +728,19 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       text: `${labelPrefix}${isCrit ? '⚡' : ''}${finalDmg}`,
     });
 
+    // Vanguard 2/4 deterministic thorns reflect!
+    if (
+      !isSecondary &&
+      target.team === 'player' &&
+      attacker.team === 'enemy' &&
+      attacker.alive &&
+      traitTiers.vanguard >= 1 &&
+      unitHasTrait(target, 'vanguard')
+    ) {
+      const thorns = traitTiers.vanguard >= 2 ? 65 : 30;
+      applyDamage(target, attacker, thorns, true, true, tick, frameVfx, '🛡️', true);
+    }
+
     // Grounding Guardrail emergency save (<40% HP)
     if (
       target.alive &&
@@ -489,11 +767,110 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       });
     }
 
+    // Boss Phase 2 Enrage check at <= 50% HP
+    if (
+      target.isBoss &&
+      target.alive &&
+      target.hp > 0 &&
+      !target.phase2Triggered &&
+      target.hp / target.maxHp <= 0.5
+    ) {
+      triggerBossPhase2(target, tick, frameVfx);
+    }
+
+    // Alignment 4: Rubric Execution below 18% (22% unshielded; Boss capped at 10%)
+    if (
+      !isSecondary &&
+      attacker.team === 'player' &&
+      target.team === 'enemy' &&
+      target.alive &&
+      target.hp > 0 &&
+      traitTiers.alignment >= 2 &&
+      unitHasTrait(attacker, 'alignment')
+    ) {
+      const execThreshold = target.isBoss ? 0.1 : target.hallucinationShield <= 0 ? 0.22 : 0.18;
+      if (target.hp / target.maxHp <= execThreshold) {
+        const execDmg = target.hp;
+        target.hp = 0;
+        attacker.damageDealt += execDmg;
+        attacker.hp = Math.min(attacker.maxHp, attacker.hp + 160);
+        traitProcs += 1;
+        frameVfx.push({
+          id: `vfx_${++vfxSeq}`,
+          tick,
+          kind: 'trait_proc',
+          fromX: target.x,
+          fromY: target.y,
+          toX: target.x,
+          toY: target.y,
+          color: '#fb7185',
+          text: '⚖️ 终审处决!',
+        });
+        pushTrace(
+          tick,
+          'Align',
+          attacker,
+          `4 评估对齐触发终审处决，直接斩杀 ${target.name}！`,
+          'LLM-as-a-Judge 配合 GRPO 对齐机制在终审线果断收敛收尾。',
+        );
+      }
+    }
+
     if (target.hp <= 0) {
+      // Memory 4: Episodic Revive for the first fallen player unit!
+      if (
+        target.team === 'player' &&
+        !target.isSummon &&
+        traitTiers.memory >= 2 &&
+        !memoryReviveUsed
+      ) {
+        memoryReviveUsed = true;
+        traitProcs += 1;
+        target.hp = Math.round(target.maxHp * 0.45);
+        target.shield += 220;
+        target.mana = target.maxMana;
+        target.vulnerableTicks = 0;
+        target.hijackedTicks = 0;
+        frameVfx.push({
+          id: `vfx_${++vfxSeq}`,
+          tick,
+          kind: 'revive',
+          fromX: target.x,
+          fromY: target.y,
+          toX: target.x,
+          toY: target.y,
+          color: '#34d399',
+          text: '🗂️ 记忆复现!',
+        });
+        pushTrace(
+          tick,
+          'Reflect',
+          target,
+          `4 记忆检索激活「情景记忆复现」，${target.name} 满蓝带盾复活！`,
+          '长期情景记忆持久化保留核心状态快照，避免单点故障彻底归零。',
+        );
+        return finalDmg;
+      }
+
       target.alive = false;
+      if (target.team === 'player' && frontlineDeathSec === null) {
+        frontlineDeathSec = Number((tick * COMBAT_DT).toFixed(1));
+      }
+
       if (attacker.items.includes('least_to_most')) {
         attacker.leastToMostStacks += 1;
         attacker.attackSpeed *= 1.15;
+      }
+
+      // Caster 2/4 mana surge on any enemy takedown!
+      if (target.team === 'enemy' && traitTiers.caster >= 1) {
+        for (const ally of units) {
+          if (ally.alive && ally.team === 'player' && unitHasTrait(ally, 'caster')) {
+            const gain = traitTiers.caster >= 2 ? Math.round(ally.maxMana * 0.45) : 24;
+            ally.mana = Math.min(ally.maxMana, ally.mana + gain);
+          }
+        }
+        traitProcs += 1;
       }
     }
 
@@ -508,6 +885,17 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
   const pickTarget = (u: SimUnit): SimUnit | null => {
     const hostiles = getHostiles(u);
     if (hostiles.length === 0) return null;
+
+    // Vanguard 2/4 taunt: enemies prioritize nearby living Vanguards inside range
+    if (u.team === 'enemy' && traitTiers.vanguard >= 1) {
+      const vanguardsInRange = hostiles.filter(
+        (h) => unitHasTrait(h, 'vanguard') && hexDistance(u, h) <= Math.max(u.range, 2),
+      );
+      if (vanguardsInRange.length > 0) {
+        vanguardsInRange.sort((a, b) => hexDistance(u, a) - hexDistance(u, b));
+        return vanguardsInRange[0];
+      }
+    }
 
     // Least-to-Most or Focus Low HP command prefers low-HP targets within reach
     if (
@@ -530,21 +918,38 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
     return hostiles[0];
   };
 
-  const castPlayerSkill = (u: SimUnit, target: SimUnit, tick: number, frameVfx: VisualEffectEvent[]) => {
+  const castPlayerSkill = (
+    u: SimUnit,
+    target: SimUnit,
+    tick: number,
+    frameVfx: VisualEffectEvent[],
+    isEcho = false,
+  ) => {
     const apMult = (u.ap + paradigmApBonus) / 100;
-    const starMult = 1 + (STAR_DMG_MULT[u.star] - 1) * 0.72;
+    const starMult = 1 + (STAR_DMG_MULT[u.star] - 1) * 0.7;
     const hasLangGpt = u.items.includes('langgpt_persona');
-    const skillAmp = apMult * starMult * (hasLangGpt ? 1.28 : 1.0) * 0.72;
+    const echoScale = isEcho ? 0.65 : 1.0;
+    const skillAmp = apMult * starMult * (hasLangGpt ? 1.28 : 1.0) * 0.72 * echoScale;
     const enemies = units.filter((e) => e.alive && e.team === 'enemy');
     const allies = units.filter((a) => a.alive && a.team === 'player');
 
+    if (enemies.length === 0) return;
     u.castingTicks = 8;
 
     switch (u.defId) {
+      case 'a2a_drone': {
+        const lowAlly = [...allies].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        if (lowAlly) {
+          lowAlly.shield += 180;
+          lowAlly.antiInject = true;
+        }
+        applyDamage(u, target, 145 * skillAmp, true, true, tick, frameVfx, '🤖');
+        break;
+      }
       case 'sensor': {
-        const shieldAmt = Math.round(220 * skillAmp);
+        const shieldAmt = Math.round(230 * skillAmp);
         u.shield += shieldAmt;
-        target.vulnerableTicks = Math.max(target.vulnerableTicks, 80);
+        target.vulnerableTicks = Math.max(target.vulnerableTicks, 85);
         frameVfx.push({
           id: `vfx_${++vfxSeq}`,
           tick,
@@ -560,10 +965,10 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
         break;
       }
       case 'symbolic': {
-        const shieldAmt = Math.round(215 * skillAmp);
+        const shieldAmt = Math.round(220 * skillAmp);
         u.shield += shieldAmt;
         target.hallucinationShield = Math.max(0, target.hallucinationShield - 0.25);
-        applyDamage(u, target, 150 * skillAmp, true, true, tick, frameVfx, '📐');
+        applyDamage(u, target, 155 * skillAmp, true, true, tick, frameVfx, '📐');
         frameVfx.push({
           id: `vfx_${++vfxSeq}`,
           tick,
@@ -583,7 +988,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
         for (const a of allies) {
           if (a.uid !== u.uid && hexDistance(u, a) === 1) {
             a.mana = Math.min(a.maxMana, a.mana + 24);
-            a.shield += Math.round(130 * skillAmp);
+            a.shield += Math.round(135 * skillAmp);
           }
         }
         frameVfx.push({
@@ -605,7 +1010,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
           .sort((a, b) => hexDistance(u, a) - hexDistance(u, b))
           .slice(0, 3);
         for (const ct of chainTargets) {
-          applyDamage(u, ct, 175 * skillAmp, true, true, tick, frameVfx, '🕸️');
+          applyDamage(u, ct, 178 * skillAmp, true, true, tick, frameVfx, '🕸️');
           frameVfx.push({
             id: `vfx_${++vfxSeq}`,
             tick,
@@ -627,7 +1032,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
         break;
       }
       case 'prompter': {
-        const dmg = 145 * skillAmp;
+        const dmg = 148 * skillAmp;
         applyDamage(u, target, dmg, false, true, tick, frameVfx);
         frameVfx.push({
           id: `vfx_${++vfxSeq}`,
@@ -648,8 +1053,8 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       }
       case 'toolreg': {
         const carry = allies.sort((a, b) => b.atk - a.atk)[0] ?? u;
-        carry.shield += Math.round(180 * skillAmp);
-        applyDamage(u, target, 135 * skillAmp, true, true, tick, frameVfx, '🔧');
+        carry.shield += Math.round(185 * skillAmp);
+        applyDamage(u, target, 140 * skillAmp, true, true, tick, frameVfx, '🔧');
         target.armor = Math.max(0, target.armor - 8);
         frameVfx.push({
           id: `vfx_${++vfxSeq}`,
@@ -665,7 +1070,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
         break;
       }
       case 'workmem': {
-        const heal = Math.round(170 * skillAmp);
+        const heal = Math.round(180 * skillAmp);
         u.hp = Math.min(u.maxHp, u.hp + heal);
         for (const e of enemies) {
           if (hexDistance(u, e) <= 2) {
@@ -687,7 +1092,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       case 'react': {
         u.reactPhase = 3;
         const hits = 3;
-        const perHit = (220 / hits) * skillAmp;
+        const perHit = (225 / hits) * skillAmp;
         const pierce = u.bus.hasToolBus || traitTiers.toolchain >= 2;
         for (let k = 0; k < hits; k++) {
           if (!target.alive) break;
@@ -714,8 +1119,9 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
         break;
       }
       case 'plansolve': {
-        const bossOrTop = [...enemies].sort((a, b) => (b.isBoss ? 1 : 0) - (a.isBoss ? 1 : 0) || b.hp - a.hp)[0] ?? target;
-        applyDamage(u, bossOrTop, 245 * skillAmp, u.bus.hasToolBus, true, tick, frameVfx, '🗺️');
+        const bossOrTop =
+          [...enemies].sort((a, b) => (b.isBoss ? 1 : 0) - (a.isBoss ? 1 : 0) || b.hp - a.hp)[0] ?? target;
+        applyDamage(u, bossOrTop, 250 * skillAmp, u.bus.hasToolBus, true, tick, frameVfx, '🗺️');
         for (const e of enemies) {
           if (e.uid !== bossOrTop.uid && hexDistance(bossOrTop, e) <= 1) {
             applyDamage(u, e, 125 * skillAmp, false, true, tick, frameVfx);
@@ -735,13 +1141,13 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
         break;
       }
       case 'reflection': {
-        const heal = Math.round(230 * skillAmp);
+        const heal = Math.round(235 * skillAmp);
         u.hp = Math.min(u.maxHp, u.hp + heal);
         u.vulnerableTicks = 0;
         u.hijackedTicks = 0;
         for (const e of enemies) {
           if (hexDistance(u, e) <= 2) {
-            applyDamage(u, e, 175 * skillAmp, true, true, tick, frameVfx, '🪞');
+            applyDamage(u, e, 180 * skillAmp, true, true, tick, frameVfx, '🪞');
           }
         }
         frameVfx.push({
@@ -758,7 +1164,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
         break;
       }
       case 'rag': {
-        applyDamage(u, target, 235 * skillAmp, true, true, tick, frameVfx, '🔎');
+        applyDamage(u, target, 240 * skillAmp, true, true, tick, frameVfx, '🔎');
         const ragNoise = u.bus.hasGsscPipe ? 4.5 : 9.5;
         addContext(ragNoise, tick, frameVfx, u);
         frameVfx.push({
@@ -782,7 +1188,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       }
       case 'gssc': {
         const before = Math.round(contextLoad);
-        addContext(-36, tick, frameVfx, u);
+        addContext(-38, tick, frameVfx, u);
         const after = Math.round(contextLoad);
         applyDamage(u, target, 170 * skillAmp, true, true, tick, frameVfx, '🗜️');
         for (const a of allies) {
@@ -811,15 +1217,14 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       case 'mcp': {
         for (const e of enemies) {
           if (hexDistance(u, e) <= 2) {
-            applyDamage(u, e, 185 * skillAmp, true, true, tick, frameVfx);
+            applyDamage(u, e, 190 * skillAmp, true, true, tick, frameVfx);
           }
         }
-        // Trigger free tool strike from all Toolchain allies!
-        const toolAllies = allies.filter((a) => UNITS[a.defId]?.traits.includes('toolchain') && a.uid !== u.uid);
+        const toolAllies = allies.filter((a) => unitHasTrait(a, 'toolchain') && a.uid !== u.uid);
         for (const ta of toolAllies) {
           const t2 = pickTarget(ta);
           if (t2) {
-            applyDamage(ta, t2, ta.atk * 1.4, true, true, tick, frameVfx, '🔌');
+            applyDamage(ta, t2, ta.atk * 1.45, true, true, tick, frameVfx, '🔌');
             frameVfx.push({
               id: `vfx_${++vfxSeq}`,
               tick,
@@ -846,7 +1251,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
         const carryAlly = [...allies].sort((a, b) => b.atk - a.atk)[0];
         const chosen = Array.from(new Set([lowAlly, carryAlly].filter(Boolean)));
         for (const a of chosen) {
-          a.shield += Math.round(260 * skillAmp);
+          a.shield += Math.round(270 * skillAmp);
           a.mana = Math.min(a.maxMana, a.mana + 25);
           a.hijackedTicks = 0;
           a.antiInject = true;
@@ -872,7 +1277,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
         break;
       }
       case 'episodic': {
-        const dmg = (230 + u.episodicStacks * 48) * skillAmp;
+        const dmg = (235 + u.episodicStacks * 48) * skillAmp;
         const targets = enemies.slice(0, 2);
         for (const t of targets) {
           applyDamage(u, t, dmg, true, true, tick, frameVfx, '🎞️');
@@ -887,7 +1292,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
             color: '#2dd4bf',
           });
         }
-        u.hp = Math.min(u.maxHp, u.hp + Math.round(180 * skillAmp));
+        u.hp = Math.min(u.maxHp, u.hp + Math.round(185 * skillAmp));
         break;
       }
       case 'judge': {
@@ -895,9 +1300,10 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
           .sort((a, b) => (b.isBoss ? 1 : 0) - (a.isBoss ? 1 : 0) || b.hallucinationShield - a.hallucinationShield)
           .slice(0, 2);
         for (const jt of judgeTargets) {
-          jt.hallucinationShield = 0; // strips hallucination shield!
-          jt.vulnerableTicks = Math.max(jt.vulnerableTicks, 100);
-          applyDamage(u, jt, 215 * skillAmp, true, true, tick, frameVfx, '⚖️');
+          jt.hallucinationShield = 0;
+          jt.vulnerableTicks = Math.max(jt.vulnerableTicks, 105);
+          jt.grievousTicks = Math.max(jt.grievousTicks, 100);
+          applyDamage(u, jt, 220 * skillAmp, true, true, tick, frameVfx, '⚖️');
           frameVfx.push({
             id: `vfx_${++vfxSeq}`,
             tick,
@@ -913,18 +1319,17 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
           tick,
           'Align',
           u,
-          `LLM-as-a-Judge 剥离 ${judgeTargets[0]?.name ?? '敌方'} 幻觉盾并挂 40% 易伤`,
+          `LLM-as-a-Judge 剥离 ${judgeTargets[0]?.name ?? '敌方'} 幻觉盾并挂易伤+重伤`,
           '用明确 Rubric 评分基准戳穿虚假输出，全队集火伤害剧增。',
         );
         break;
       }
       case 'grpo': {
-        // Sample 3 candidate rollout targets and pick highest value kill/boss target!
         const candidates = [...enemies].slice(0, 3);
         const best =
           [...candidates].sort((a, b) => {
-            const scoreA = (a.hp < 500 ? 300 : 0) + (a.isBoss ? 200 : 0) + a.atk;
-            const scoreB = (b.hp < 500 ? 300 : 0) + (b.isBoss ? 200 : 0) + b.atk;
+            const scoreA = (a.hp < 550 ? 300 : 0) + (a.isBoss ? 200 : 0) + a.atk;
+            const scoreB = (b.hp < 550 ? 300 : 0) + (b.isBoss ? 200 : 0) + b.atk;
             return scoreB - scoreA;
           })[0] ?? target;
 
@@ -940,10 +1345,10 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
           altTargets: candidates.map((c) => ({ x: c.x, y: c.y, chosen: c.uid === best.uid })),
         });
 
-        applyDamage(u, best, 285 * skillAmp, true, true, tick, frameVfx, '🧬');
+        applyDamage(u, best, 290 * skillAmp, true, true, tick, frameVfx, '🧬');
         for (const e of enemies) {
           if (e.uid !== best.uid && hexDistance(best, e) <= 1) {
-            applyDamage(u, e, 120 * skillAmp, true, true, tick, frameVfx);
+            applyDamage(u, e, 125 * skillAmp, true, true, tick, frameVfx);
           }
         }
         pushTrace(
@@ -956,11 +1361,11 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
         break;
       }
       case 'architect': {
-        const dmg = (145 + activeTraitCount * 42) * skillAmp;
+        const dmg = (140 + activeTraitCount * 36) * skillAmp;
         for (const e of enemies) {
           applyDamage(u, e, dmg, true, true, tick, frameVfx, '🏛️');
         }
-        addContext(-25, tick, frameVfx, u);
+        addContext(-28, tick, frameVfx, u);
         frameVfx.push({
           id: `vfx_${++vfxSeq}`,
           tick,
@@ -976,31 +1381,79 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
           tick,
           'Protocol',
           u,
-          `HelloAgent 架构师聚合 ${activeTraitCount} 大羁绊释放全屏脉冲并压缩 25% Context`,
+          `HelloAgent 架构师聚合 ${activeTraitCount} 大羁绊释放全屏脉冲并压缩 28% Context`,
           '统一 LLM、ToolRegistry、Memory、ContextBuilder 与协议层实现全栈清场。',
         );
         break;
       }
     }
 
+    if (isEcho) return;
+
     // Post-cast bonuses: JSON Schema vuln, ReAct template refund, Protocol trait share, ReAct Overclock
     if (u.items.includes('json_schema')) {
-      target.vulnerableTicks = Math.max(target.vulnerableTicks, 70);
+      target.vulnerableTicks = Math.max(target.vulnerableTicks, 75);
     }
     if (u.items.includes('react_template')) {
       u.mana = Math.min(u.maxMana, Math.round(u.maxMana * 0.3));
     }
-    if (hasReactOverclock && UNITS[u.defId]?.traits.includes('paradigm')) {
+    if (hasReactOverclock && unitHasTrait(u, 'paradigm')) {
       u.mana = Math.min(u.maxMana, u.mana + 25);
     }
-    if (traitTiers.protocol >= 1 && UNITS[u.defId]?.traits.includes('protocol')) {
+    if (traitTiers.protocol >= 1 && unitHasTrait(u, 'protocol')) {
       const nearestAlly = allies
         .filter((a) => a.uid !== u.uid)
         .sort((a, b) => hexDistance(u, a) - hexDistance(u, b))[0];
       if (nearestAlly) {
-        nearestAlly.mana = Math.min(nearestAlly.maxMana, nearestAlly.mana + (traitTiers.protocol >= 2 ? 32 : 18));
-        nearestAlly.shield += traitTiers.protocol >= 2 ? 180 : 90;
+        nearestAlly.mana = Math.min(nearestAlly.maxMana, nearestAlly.mana + (traitTiers.protocol >= 2 ? 32 : 20));
+        nearestAlly.shield += traitTiers.protocol >= 2 ? 190 : 100;
         if (traitTiers.protocol >= 2) nearestAlly.antiInject = true;
+      }
+    }
+
+    // Toolchain 4: 2 piercing tool missiles + Grievous Wounds on every Toolchain cast!
+    if (traitTiers.toolchain >= 2 && unitHasTrait(u, 'toolchain')) {
+      const missileTargets = units
+        .filter((e) => e.alive && e.team === 'enemy')
+        .slice(0, 2);
+      for (const mt of missileTargets) {
+        mt.armor = Math.max(0, mt.armor - 6);
+        mt.grievousTicks = Math.max(mt.grievousTicks, 80);
+        applyDamage(u, mt, u.atk * 0.85, true, true, tick, frameVfx, '🔧', true);
+        frameVfx.push({
+          id: `vfx_${++vfxSeq}`,
+          tick,
+          kind: 'grounded_crit',
+          fromX: u.x,
+          fromY: u.y,
+          toX: mt.x,
+          toY: mt.y,
+          color: '#22d3ee',
+        });
+      }
+      traitProcs += 1;
+    }
+
+    // Paradigm 4: Think->Act Echo free recast every 3rd cast!
+    if (traitTiers.paradigm >= 2 && unitHasTrait(u, 'paradigm')) {
+      u.castCount += 1;
+      if (u.castCount % 3 === 0) {
+        const echoTarget = pickTarget(u);
+        if (echoTarget) {
+          traitProcs += 1;
+          frameVfx.push({
+            id: `vfx_${++vfxSeq}`,
+            tick,
+            kind: 'trait_proc',
+            fromX: u.x,
+            fromY: u.y,
+            toX: echoTarget.x,
+            toY: echoTarget.y,
+            color: '#38bdf8',
+            text: '🧠 思维回响!',
+          });
+          castPlayerSkill(u, echoTarget, tick, frameVfx, true);
+        }
       }
     }
   };
@@ -1022,6 +1475,8 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
         team: u.team,
         star: u.star,
         isBoss: u.isBoss,
+        isSummon: u.isSummon,
+        phase2: u.phase2Triggered,
         x: Number(u.x.toFixed(3)),
         y: Number(u.y.toFixed(3)),
         row: u.row,
@@ -1036,6 +1491,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
         vulnerableTicks: u.vulnerableTicks,
         hijackedTicks: u.hijackedTicks,
         stunTicks: u.stunTicks,
+        grievousTicks: u.grievousTicks,
         castingTicks: u.castingTicks,
         reactPhase: u.reactPhase,
         items: u.items,
@@ -1044,10 +1500,32 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
     ),
   });
 
-  frames.push(captureFrame(0, []));
+  const initVfx: VisualEffectEvent[] = [];
+  if (summonedDrone) {
+    initVfx.push({
+      id: `vfx_${++vfxSeq}`,
+      tick: 0,
+      kind: 'summon',
+      fromX: summonedDrone.x,
+      fromY: summonedDrone.y,
+      toX: summonedDrone.x,
+      toY: summonedDrone.y,
+      color: '#a78bfa',
+      text: '🔌 A2A 子代理降临!',
+    });
+    pushTrace(
+      0,
+      'Protocol',
+      summonedDrone,
+      '4 协议互联开战召唤「A2A 协作子代理」参战并扩展防注入网！',
+      '多智能体协议委派子任务给协作者代理，分摊火力并加固安全边界。',
+    );
+  }
+  frames.push(captureFrame(0, initVfx));
 
   let winner: 'player' | 'enemy' = 'enemy';
   let finalTick = 0;
+  let timedOut = false;
 
   for (let tick = 1; tick <= MAX_COMBAT_TICKS; tick++) {
     finalTick = tick;
@@ -1069,13 +1547,72 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       memoryTimeBonus += 0.12;
     }
 
-    if (contextOverflowTicks > 0) contextOverflowTicks -= 1;
+    // Orchestrator 2/3 periodic global sync pulse (cleanse + mana + shield)
+    const orchPeriod = traitTiers.orchestrator >= 2 ? 90 : 120;
+    if (traitTiers.orchestrator >= 1 && tick % orchPeriod === 0) {
+      const hub = alivePlayers.find((p) => unitHasTrait(p, 'orchestrator')) ?? alivePlayers[0];
+      const manaBoost = traitTiers.orchestrator >= 2 ? 22 : 14;
+      const shieldBoost = traitTiers.orchestrator >= 2 ? 140 : 0;
+      for (const p of alivePlayers) {
+        p.mana = Math.min(p.maxMana, p.mana + manaBoost);
+        p.vulnerableTicks = 0;
+        p.hijackedTicks = 0;
+        if (shieldBoost > 0) p.shield += shieldBoost;
+      }
+      traitProcs += 1;
+      frameVfx.push({
+        id: `vfx_${++vfxSeq}`,
+        tick,
+        kind: 'aoe_wave',
+        fromX: hub.x,
+        fromY: hub.y,
+        toX: hub.x,
+        toY: hub.y,
+        color: '#f59e0b',
+        text: '⚙️ 编排同步脉冲!',
+      });
+    }
 
-    // Context passive noise from enemies
+    if (contextOverflowTicks > 0) contextOverflowTicks -= 1;
+    if (contextScavengeCd > 0) contextScavengeCd -= 1;
+    if (contextHasteTicks > 0) contextHasteTicks -= 1;
+
+    // Context 4: GSSC Scavenger drains noise above 55% into team shield + haste!
+    if (traitTiers.context >= 2 && contextLoad >= 55 && contextScavengeCd <= 0) {
+      contextScavengeCd = 120; // 6s cooldown
+      contextHasteTicks = 80; // 4s +20% attack speed
+      const before = Math.round(contextLoad);
+      addContext(-25, tick, frameVfx);
+      for (const p of alivePlayers) {
+        p.shield += 180;
+      }
+      traitProcs += 1;
+      const ctxHero = alivePlayers.find((p) => unitHasTrait(p, 'context')) ?? alivePlayers[0];
+      frameVfx.push({
+        id: `vfx_${++vfxSeq}`,
+        tick,
+        kind: 'gssc_suck',
+        fromX: 2.5,
+        fromY: 1.0,
+        toX: ctxHero.x,
+        toY: ctxHero.y,
+        color: '#f59e0b',
+        text: `🗜️ 清道夫 ${before}%→${Math.round(contextLoad)}%`,
+      });
+    }
+
+    // Context passive noise & enemy regen (reduced by Grievous Wounds!)
     let tickNoise = 0;
     for (const e of aliveEnemies) {
       if (e.contextNoisePerSec > 0) tickNoise += e.contextNoisePerSec * COMBAT_DT;
-      if (e.regenPerSec > 0) e.hp = Math.min(e.maxHp, e.hp + e.regenPerSec * COMBAT_DT);
+      if (e.regenPerSec > 0 && e.hp < e.maxHp) {
+        const healFactor =
+          e.grievousTicks > 0 ? (traitTiers.executor >= 2 ? 0.25 : 0.5) : 1.0;
+        const healAmt = e.regenPerSec * COMBAT_DT * healFactor;
+        const actualHeal = Math.min(e.maxHp - e.hp, healAmt);
+        e.hp += actualHeal;
+        enemyHealedTotal += actualHeal;
+      }
     }
     if (tickNoise > 0) {
       addContext(tickNoise, tick, frameVfx, aliveEnemies[0]);
@@ -1095,6 +1632,7 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       if (u.vulnerableTicks > 0) u.vulnerableTicks -= 1;
       if (u.hijackedTicks > 0) u.hijackedTicks -= 1;
       if (u.stunTicks > 0) u.stunTicks -= 1;
+      if (u.grievousTicks > 0) u.grievousTicks -= 1;
       if (u.castingTicks > 0) {
         u.castingTicks -= 1;
         if (u.castingTicks === 0) u.reactPhase = 0;
@@ -1112,58 +1650,12 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       if (u.team === 'player' && contextOverflowTicks > 0) continue;
       if (u.stunTicks > 0) continue;
 
-      // Enemy Prompt Injection mechanic (Wave 8 Boss & Puppeteer)
+      // Enemy Prompt Injection mechanic
       if (u.team === 'enemy' && u.promptInjectInterval > 0) {
         u.promptInjectCooldown -= COMBAT_DT;
         if (u.promptInjectCooldown <= 0) {
           u.promptInjectCooldown = u.promptInjectInterval;
-          const victim = alivePlayers
-            .filter((p) => p.hijackedTicks <= 0)
-            .sort((a, b) => (a.antiInject ? 1 : 0) - (b.antiInject ? 1 : 0) || b.atk - a.atk)[0];
-          if (victim) {
-            if (victim.antiInject) {
-              injectionsBlocked += 1;
-              frameVfx.push({
-                id: `vfx_${++vfxSeq}`,
-                tick,
-                kind: 'inject_blocked',
-                fromX: u.x,
-                fromY: u.y,
-                toX: victim.x,
-                toY: victim.y,
-                color: '#34d399',
-                text: '🛡️ 注入已拦截',
-              });
-              pushTrace(
-                tick,
-                'Security',
-                victim,
-                `成功拦截 ${u.name} 的 Prompt Injection 劫持！`,
-                'XML 安全边界 / A2A 协同网守住了系统指令优先级，防止越权反水。',
-              );
-            } else {
-              injectionsSucceeded += 1;
-              victim.hijackedTicks = 40; // 2.0s friendly fire!
-              frameVfx.push({
-                id: `vfx_${++vfxSeq}`,
-                tick,
-                kind: 'inject_hijack',
-                fromX: u.x,
-                fromY: u.y,
-                toX: victim.x,
-                toY: victim.y,
-                color: '#f43f5e',
-                text: '⚠️ 提示注入劫持!',
-              });
-              pushTrace(
-                tick,
-                'Security',
-                victim,
-                `${victim.name} 遭到 Prompt Injection 劫持反水 2 秒！`,
-                '未配置 XML 防注入墙或 A2A 防护，外部恶意文本覆写了系统规则。',
-              );
-            }
-          }
+          attemptPromptInjection(u, tick, frameVfx, 1);
         }
       }
 
@@ -1186,7 +1678,11 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
       }
 
       // Ready to cast or attack
-      const effectiveSpeed = u.team === 'player' && inContextRot ? u.attackSpeed * 0.8 : u.attackSpeed;
+      let effectiveSpeed = u.attackSpeed;
+      if (u.team === 'player') {
+        if (inContextRot) effectiveSpeed *= 0.65; // Real -35% Context Rot penalty!
+        if (contextHasteTicks > 0) effectiveSpeed *= 1.2;
+      }
       u.attackCooldown -= COMBAT_DT * effectiveSpeed;
 
       if (u.mana >= u.maxMana) {
@@ -1194,8 +1690,8 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
         if (u.team === 'player' && u.hijackedTicks <= 0) {
           castPlayerSkill(u, target, tick, frameVfx);
         } else {
-          // Enemy cast
-          const enemySkillDmg = u.atk * (u.isBoss ? 1.85 : 1.45);
+          // Enemy cast: diverse tactical threat!
+          const enemySkillDmg = u.atk * (u.isBoss ? 1.9 : 1.5);
           applyDamage(u, target, enemySkillDmg, false, true, tick, frameVfx);
           frameVfx.push({
             id: `vfx_${++vfxSeq}`,
@@ -1207,17 +1703,51 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
             toY: target.y,
             color: u.color,
           });
+
+          // Boss AoE cleave hits up to 2 additional allies
+          if (u.isBoss) {
+            const extraAllies = alivePlayers
+              .filter((p) => p.uid !== target.uid)
+              .sort((a, b) => hexDistance(target, a) - hexDistance(target, b))
+              .slice(0, 2);
+            for (const ea of extraAllies) {
+              applyDamage(u, ea, u.atk * 0.85, false, true, tick, frameVfx, '', true);
+            }
+          }
+
           if (u.contextNoisePerSec > 0) {
-            addContext(11, tick, frameVfx, u);
+            addContext(14, tick, frameVfx, u);
+          }
+          if (u.hallucinationShield > 0) {
+            u.hallucinationShield = Math.min(0.68, u.hallucinationShield + 0.08);
+          }
+          if (u.regenPerSec > 0 && u.hp < u.maxHp) {
+            const healFactor = u.grievousTicks > 0 ? (traitTiers.executor >= 2 ? 0.25 : 0.5) : 1.0;
+            const burstHeal = Math.min(1400, Math.round((u.maxHp - u.hp) * 0.08 * healFactor));
+            if (burstHeal > 0) {
+              u.hp = Math.min(u.maxHp, u.hp + burstHeal);
+              enemyHealedTotal += burstHeal;
+              frameVfx.push({
+                id: `vfx_${++vfxSeq}`,
+                tick,
+                kind: 'heal',
+                fromX: u.x,
+                fromY: u.y,
+                toX: u.x,
+                toY: u.y,
+                color: '#34d399',
+                text: `+${burstHeal}`,
+              });
+            }
           }
 
           // Alignment trait counter-strike when enemy casts!
           if (u.team === 'enemy' && traitTiers.alignment >= 1) {
             alignmentStacks += 1;
-            const counterDmg = traitTiers.alignment >= 2 ? 210 : 110;
-            const judgeOrAlign = alivePlayers.find((p) => UNITS[p.defId]?.traits.includes('alignment'));
+            const counterDmg = traitTiers.alignment >= 2 ? 220 : 120;
+            const judgeOrAlign = alivePlayers.find((p) => unitHasTrait(p, 'alignment'));
             if (judgeOrAlign) {
-              applyDamage(judgeOrAlign, u, counterDmg, true, true, tick, frameVfx, '⚖️');
+              applyDamage(judgeOrAlign, u, counterDmg, true, true, tick, frameVfx, '⚖️', true);
               frameVfx.push({
                 id: `vfx_${++vfxSeq}`,
                 tick,
@@ -1240,22 +1770,25 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
 
         if (u.team === 'player') {
           totalAttacks += 1;
-          const manaGain = inContextRot ? 10 : 14;
+          const manaGain = u.hijackedTicks > 0 ? 0 : inContextRot ? 7 : 14;
           u.mana = Math.min(u.maxMana, u.mana + manaGain);
 
           // Check Hallucination vs Grounding
           const isGroundedAttack =
             u.bus.hasToolBus ||
             traitTiers.toolchain >= 2 ||
+            (traitTiers.executor >= 1 && unitHasTrait(u, 'executor')) ||
             u.defId === 'rag' ||
+            u.defId === 'symbolic' ||
+            u.isSummon ||
             u.items.includes('grounding_guardrail');
 
-          let hallucProb = u.baseHallucination + (inContextRot ? 0.15 : 0);
+          let hallucProb = u.baseHallucination + (inContextRot ? 0.22 : 0);
           if (!isGroundedAttack && target.hallucinationShield > 0) {
-            hallucProb = Math.min(0.78, hallucProb + target.hallucinationShield);
+            hallucProb = Math.min(0.85, hallucProb + target.hallucinationShield);
           }
           if (isGroundedAttack) {
-            hallucProb = Math.max(0, hallucProb * 0.15);
+            hallucProb = Math.max(0, hallucProb * 0.12);
           }
 
           const didHallucinate = rng() < hallucProb;
@@ -1263,7 +1796,6 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
           if (didHallucinate) {
             hallucinatedCount += 1;
 
-            // Check Reflection Intercept Arc or Reflection Critique Item!
             const reflector = u.bus.reflectorUid
               ? units.find((r) => r.uid === u.bus.reflectorUid && r.alive)
               : null;
@@ -1294,7 +1826,6 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
                 );
               }
             } else {
-              // Missed via hallucination!
               frameVfx.push({
                 id: `vfx_${++vfxSeq}`,
                 tick,
@@ -1312,17 +1843,16 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
                   'Hallucinate',
                   u,
                   `${u.name} 攻击触发幻觉偏斜（未命中 ${target.name}）`,
-                  '裸奔生成或撞上敌方幻觉护盾！接入工具总线、RAG、反思官或护栏装备即可根治。',
+                  '裸奔生成或撞上敌方幻觉护盾！接入工具总线、RAG、反思官或凑实证执行官即可根治。',
                 );
               }
             }
           } else {
-            // Landed attack
-            const memoryTruePct = traitTiers.memory >= 2 ? 0.4 : traitTiers.memory === 1 ? 0.2 : 0;
+            const memoryTruePct = traitTiers.memory >= 2 ? 0.4 : traitTiers.memory === 1 ? 0.22 : 0;
             const physDmg = u.atk * (1 - memoryTruePct);
             applyDamage(u, target, physDmg, false, isGroundedAttack, tick, frameVfx);
             if (memoryTruePct > 0) {
-              applyDamage(u, target, u.atk * memoryTruePct, true, true, tick, frameVfx);
+              applyDamage(u, target, u.atk * memoryTruePct, true, true, tick, frameVfx, '', true);
             }
             frameVfx.push({
               id: `vfx_${++vfxSeq}`,
@@ -1336,18 +1866,18 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
             });
 
             // Toolchain extra tool bolt proc
-            if (traitTiers.toolchain >= 1 && UNITS[u.defId]?.traits.includes('toolchain')) {
+            if (traitTiers.toolchain >= 1 && unitHasTrait(u, 'toolchain')) {
               const procChance = traitTiers.toolchain >= 2 ? 0.65 : 0.35;
               if (rng() < procChance) {
                 const extraTarget = aliveEnemies[Math.floor(rng() * aliveEnemies.length)] ?? target;
-                applyDamage(u, extraTarget, u.atk * 0.65, traitTiers.toolchain >= 2, true, tick, frameVfx, '🔧');
-                extraTarget.armor = Math.max(0, extraTarget.armor - 4);
+                applyDamage(u, extraTarget, u.atk * 0.65, traitTiers.toolchain >= 2, true, tick, frameVfx, '🔧', true);
+                extraTarget.armor = Math.max(0, extraTarget.armor - 5);
               }
             }
           }
         } else {
           // Enemy basic attack
-          u.mana = Math.min(u.maxMana, u.mana + 12);
+          u.mana = Math.min(u.maxMana, u.mana + 13);
           applyDamage(u, target, u.atk, false, false, tick, frameVfx);
           frameVfx.push({
             id: `vfx_${++vfxSeq}`,
@@ -1366,13 +1896,12 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
     frames.push(captureFrame(tick, frameVfx));
   }
 
-  // Tie-break on 30s timeout: whoever has more remaining HP% wins (favors player slightly on close tie)
+  // On 30s timeout: enemy wins (no more free stall victories when failing to break regen/shields!)
   const finalPlayers = units.filter((u) => u.alive && u.team === 'player');
   const finalEnemies = units.filter((u) => u.alive && u.team === 'enemy');
   if (finalPlayers.length > 0 && finalEnemies.length > 0) {
-    const pRatio = finalPlayers.reduce((s, u) => s + u.hp, 0) / Math.max(1, finalPlayers.reduce((s, u) => s + u.maxHp, 0));
-    const eRatio = finalEnemies.reduce((s, u) => s + u.hp, 0) / Math.max(1, finalEnemies.reduce((s, u) => s + u.maxHp, 0));
-    winner = pRatio >= eRatio ? 'player' : 'enemy';
+    timedOut = true;
+    winner = 'enemy';
   } else {
     winner = finalPlayers.length > 0 ? 'player' : 'enemy';
   }
@@ -1395,6 +1924,12 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
     reflectionsTriggered,
     injectionsBlocked,
     injectionsSucceeded,
+    enemyHealedTotal: Math.round(enemyHealedTotal),
+    bossPhase2Count,
+    traitProcs,
+    busCount: busLinks.length,
+    frontlineDeathSec,
+    timedOut,
     playerSurvivors: finalPlayers.length,
     enemySurvivors: finalEnemies.length,
     damageByUnit,

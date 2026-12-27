@@ -802,7 +802,7 @@ export function useGameStore() {
 
     let nextHp = playerHp;
     if (!won) {
-      const dmg = Math.min(28, 12 + Math.floor(wave * 1.1));
+      const dmg = Math.min(30, 14 + Math.floor(wave * 1.2));
       nextHp = Math.max(0, playerHp - dmg);
       setPlayerHp(nextHp);
       if (nextHp <= 0) {
@@ -821,7 +821,8 @@ export function useGameStore() {
     setWinsSoFar(nextWins);
 
     const interest = computeInterest(gold, augments.includes('token_budget_ctrl') ? 2 : 0);
-    const waveReward = currentWaveDef.rewardGold + (augments.includes('token_budget_ctrl') ? 3 : 0);
+    const rawWaveReward = currentWaveDef.rewardGold + (augments.includes('token_budget_ctrl') ? 3 : 0);
+    const waveReward = won ? rawWaveReward : Math.max(2, Math.floor(rawWaveReward * 0.5));
     const nextGold = gold + waveReward + interest;
     setGold(nextGold);
 
@@ -843,7 +844,9 @@ export function useGameStore() {
       setUnits(nextUnits);
     }
 
-    const dropCount = currentWaveDef.dropItems + (won && augments.includes('gaia_benchmark') ? 1 : 0);
+    const dropCount = won
+      ? currentWaveDef.dropItems + (augments.includes('gaia_benchmark') ? 1 : 0)
+      : 0;
     if (dropCount > 0) {
       const drops: ItemId[] = Array.from({ length: dropCount }, () => pickRandomBaseItem());
       setItemBag((prev) => [...prev, ...drops]);

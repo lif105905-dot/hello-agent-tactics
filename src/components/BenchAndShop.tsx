@@ -195,15 +195,23 @@ export const BenchAndShop: React.FC<BenchAndShopProps> = ({
 
                 <div className="relative z-10 bg-white/92 border-t border-slate-200/80 px-2 py-1.5">
                   <div className="text-xs font-black text-slate-900 truncate">{def.name}</div>
-                  <div className="flex items-center gap-1 mt-0.5 overflow-hidden">
-                    {def.traits.map((tId) => (
-                      <span
-                        key={tId}
-                        className="text-[9px] font-semibold text-slate-600 bg-slate-100 px-1 py-0.5 rounded truncate"
-                      >
-                        {TRAITS[tId].icon} {TRAITS[tId].name.slice(0, 3)}
-                      </span>
-                    ))}
+                  <div className="flex flex-wrap items-center gap-0.5 mt-0.5">
+                    {def.traits.map((tId) => {
+                      const tr = TRAITS[tId];
+                      return (
+                        <span
+                          key={tId}
+                          className={`text-[9px] font-bold px-1 py-0.5 rounded truncate ${
+                            tr.category === 'role'
+                              ? 'text-sky-800 bg-sky-100/90'
+                              : 'text-slate-700 bg-amber-50/90'
+                          }`}
+                        >
+                          {tr.icon}
+                          {tr.name.slice(0, 3)}
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
               </button>

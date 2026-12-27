@@ -154,7 +154,8 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
               (v) =>
                 v.kind === 'aoe_wave' ||
                 v.kind === 'grpo_branches' ||
-                v.kind === 'inject_hijack',
+                v.kind === 'inject_hijack' ||
+                v.kind === 'boss_phase2',
             );
             if (hasBigVfx || currFrame.contextOverflowTicks > 0) {
               const mag = currFrame.contextOverflowTicks > 0 ? 3.5 : 4.2;
@@ -385,6 +386,9 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
             mana: number;
             maxMana: number;
             isBoss?: boolean;
+            isSummon?: boolean;
+            phase2?: boolean;
+            grievous?: boolean;
             hallucShield?: number;
             hijacked?: boolean;
             vulnerable?: boolean;
@@ -410,11 +414,13 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
 
             const baseSpriteSize = u.isBoss
               ? 122
-              : u.star === 3
-                ? 100
-                : u.star === 2
-                  ? 92
-                  : 84;
+              : u.isSummon
+                ? 72
+                : u.star === 3
+                  ? 100
+                  : u.star === 2
+                    ? 92
+                    : 84;
 
             const castScale = u.casting ? 1.15 : 1.0;
             const hitRecoilX = u.hitFlash ? (u.team === 'player' ? -4 : 4) : 0;
@@ -448,8 +454,16 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
             if (u.isBoss) {
               ctx.beginPath();
               ctx.ellipse(u.px, u.py + 15, ringRx, ringRy, 0, 0, Math.PI * 2);
-              ctx.strokeStyle = `rgba(244, 63, 94, ${0.65 + 0.3 * Math.sin(tSec * 5)})`;
-              ctx.lineWidth = 3;
+              ctx.strokeStyle = u.phase2
+                ? `rgba(225, 29, 72, ${0.85 + 0.15 * Math.sin(tSec * 9)})`
+                : `rgba(244, 63, 94, ${0.65 + 0.3 * Math.sin(tSec * 5)})`;
+              ctx.lineWidth = u.phase2 ? 4.5 : 3;
+              ctx.stroke();
+            } else if (u.isSummon) {
+              ctx.beginPath();
+              ctx.ellipse(u.px, u.py + 15, ringRx - 3, ringRy - 1, 0, 0, Math.PI * 2);
+              ctx.strokeStyle = '#a78bfa';
+              ctx.lineWidth = 2.4;
               ctx.stroke();
             } else if (u.team === 'player' && u.star >= 2) {
               ctx.beginPath();
@@ -553,7 +567,16 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
 
             // Star or Boss badge left of bar
             if (u.isBoss) {
-              drawOutlinedText(ctx, 'BOSS', cx, barY - 9, '#fb7185', '900 10px sans-serif');
+              drawOutlinedText(
+                ctx,
+                u.phase2 ? 'BOSS · 二阶段!' : 'BOSS',
+                cx,
+                barY - 9,
+                u.phase2 ? '#fde047' : '#fb7185',
+                '900 10px sans-serif',
+              );
+            } else if (u.isSummon) {
+              drawOutlinedText(ctx, 'A2A子代理', cx, barY - 8, '#ddd6fe', 'bold 9px sans-serif');
             } else if (u.team === 'player') {
               const starStr = '★'.repeat(u.star);
               const starColor =
@@ -623,6 +646,8 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
               const tag =
                 u.reactPhase === 1 ? '💭思考' : u.reactPhase === 2 ? '⚡行动' : '👁观察';
               drawOutlinedText(ctx, tag, cx, barY - 21, '#67e8f9', 'bold 10px sans-serif');
+            } else if (u.grievous) {
+              drawOutlinedText(ctx, '重伤', cx + barW / 2 + 12, barY - 4, '#34d399', 'bold 9px sans-serif');
             } else if (u.vulnerable) {
               drawOutlinedText(ctx, '易伤!', cx + barW / 2 + 12, barY - 4, '#fb7185', 'bold 10px sans-serif');
             }
@@ -745,6 +770,9 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
                 mana: imana,
                 maxMana: cu.maxMana,
                 isBoss: cu.isBoss,
+                isSummon: cu.isSummon,
+                phase2: cu.phase2,
+                grievous: Boolean(cu.grievousTicks && cu.grievousTicks > 0),
                 hallucShield: cu.hallucinationShield,
                 hijacked: cu.hijackedTicks > 0,
                 vulnerable: cu.vulnerableTicks > 0,
@@ -883,6 +911,26 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
                   ctx.strokeStyle = '#ffffff';
                   ctx.lineWidth = 2 * fade;
                   ctx.stroke();
+                  if (ev.text) {
+                    drawOutlinedText(ctx, ev.text, pFrom.x, pFrom.y - 42 - age * 20, '#fde047', '900 12px sans-serif');
+                  }
+                } else if (ev.kind === 'boss_phase2' || ev.kind === 'trait_proc' || ev.kind === 'revive' || ev.kind === 'summon') {
+                  const maxR = ev.kind === 'boss_phase2' ? 140 : 88;
+                  ctx.beginPath();
+                  ctx.arc(pFrom.x, pFrom.y, 18 + age * maxR, 0, Math.PI * 2);
+                  ctx.strokeStyle = ev.color;
+                  ctx.lineWidth = (ev.kind === 'boss_phase2' ? 6 : 4) * fade;
+                  ctx.stroke();
+                  if (ev.text) {
+                    drawOutlinedText(
+                      ctx,
+                      ev.text,
+                      pFrom.x,
+                      pFrom.y - 44 - age * 28,
+                      ev.kind === 'boss_phase2' ? '#fde047' : '#ffffff',
+                      ev.kind === 'boss_phase2' ? '900 14px sans-serif' : '900 12px sans-serif',
+                    );
+                  }
                 } else if (ev.kind === 'inject_hijack' || ev.kind === 'inject_blocked') {
                   ctx.strokeStyle = ev.color;
                   ctx.lineWidth = 4;

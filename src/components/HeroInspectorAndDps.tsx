@@ -115,14 +115,21 @@ export const HeroInspectorAndDps: React.FC<HeroInspectorAndDpsProps> = ({
             <span className="text-[10px] font-semibold text-sky-700 truncate">{def.chapter.split(' ')[0]}</span>
           </div>
           <div className="flex flex-wrap gap-1 mt-1">
-            {def.traits.map((t) => (
-              <span
-                key={t}
-                className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[9px] font-semibold text-slate-700"
-              >
-                {TRAITS[t].icon} {TRAITS[t].name}
-              </span>
-            ))}
+            {def.traits.map((t) => {
+              const tr = TRAITS[t];
+              return (
+                <span
+                  key={t}
+                  className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${
+                    tr.category === 'role'
+                      ? 'bg-sky-50 border-sky-200 text-sky-800'
+                      : 'bg-amber-50 border-amber-200 text-amber-900'
+                  }`}
+                >
+                  {tr.icon} {tr.name}
+                </span>
+              );
+            })}
           </div>
         </div>
       </div>

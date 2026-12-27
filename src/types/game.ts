@@ -1,10 +1,16 @@
+export type TraitCategory = 'origin' | 'role';
+
 export type TraitId =
   | 'paradigm'
   | 'memory'
   | 'toolchain'
   | 'context'
   | 'protocol'
-  | 'alignment';
+  | 'alignment'
+  | 'vanguard'
+  | 'caster'
+  | 'executor'
+  | 'orchestrator';
 
 export type BaseItemId = 'role' | 'cot' | 'xml' | 'guardrail';
 
@@ -78,6 +84,7 @@ export interface TraitTier {
 
 export interface TraitDefinition {
   id: TraitId;
+  category: TraitCategory;
   name: string;
   enName: string;
   chapter: string;
@@ -256,7 +263,10 @@ export interface CombatUnitSnapshot {
   vulnerableTicks: number;
   hijackedTicks: number;
   stunTicks: number;
+  grievousTicks?: number;
   castingTicks: number;
+  phase2?: boolean;
+  isSummon?: boolean;
   reactPhase: 0 | 1 | 2 | 3; // 0 none, 1 Thought, 2 Action, 3 Observation
   items: ItemId[];
   damageDealt: number;
@@ -277,6 +287,10 @@ export interface VisualEffectEvent {
     | 'inject_hijack'
     | 'inject_blocked'
     | 'aoe_wave'
+    | 'trait_proc'
+    | 'boss_phase2'
+    | 'revive'
+    | 'summon'
     | 'float_text';
   fromX: number;
   fromY: number;
@@ -321,6 +335,12 @@ export interface CombatMetrics {
   reflectionsTriggered: number;
   injectionsBlocked: number;
   injectionsSucceeded: number;
+  enemyHealedTotal: number;
+  bossPhase2Count: number;
+  traitProcs: number;
+  busCount: number;
+  frontlineDeathSec: number | null;
+  timedOut: boolean;
   playerSurvivors: number;
   enemySurvivors: number;
   damageByUnit: { uid: string; defId: string; name: string; damage: number }[];

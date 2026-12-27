@@ -26,6 +26,10 @@ export function computeActiveTraits(boardUnits: BoardUnitInstance[]): ActiveTrai
     context: 0,
     protocol: 0,
     alignment: 0,
+    vanguard: 0,
+    caster: 0,
+    executor: 0,
+    orchestrator: 0,
   };
 
   for (const defId of uniqueDefIds) {
@@ -72,6 +76,10 @@ export function getActiveTraitMap(boardUnits: BoardUnitInstance[]): Record<Trait
     context: 0,
     protocol: 0,
     alignment: 0,
+    vanguard: 0,
+    caster: 0,
+    executor: 0,
+    orchestrator: 0,
   };
   for (const s of statuses) {
     map[s.id] = s.activeTierIndex + 1; // 0 = inactive, 1 = tier1, 2 = tier2
