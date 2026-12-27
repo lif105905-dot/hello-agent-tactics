@@ -27,9 +27,9 @@ import {
 
 export const BOARD_CANVAS_W = 960;
 export const BOARD_CANVAS_H = 540;
-export const HEX_RADIUS = 43;
-export const HEX_ORIGIN_X = 278;
-export const HEX_ORIGIN_Y = 148;
+export const HEX_RADIUS = 41;
+export const HEX_ORIGIN_X = 286;
+export const HEX_ORIGIN_Y = 154;
 
 const BUS_COLORS: Record<ArchitectureBusLink['type'], string> = {
   tool_bus: '#22d3ee',
@@ -164,23 +164,10 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
           }
           ctx.translate(shakeX, shakeY);
 
-          // 0. Draw Full-Bleed Cyber-Fantasy Arena Background
+          // 0. Draw Full-Bleed Sunlit 3D Floating Sky-Island Arena Background
           const bgImg = getCachedImage(ARENA_BG_URL);
           if (bgImg) {
             ctx.drawImage(bgImg, 0, 0, BOARD_CANVAS_W, BOARD_CANVAS_H);
-            // Soft atmospheric contrast wash over center battle floor so characters pop cleanly
-            const centerTint = ctx.createRadialGradient(
-              BOARD_CANVAS_W * 0.5,
-              BOARD_CANVAS_H * 0.45,
-              60,
-              BOARD_CANVAS_W * 0.5,
-              BOARD_CANVAS_H * 0.45,
-              420,
-            );
-            centerTint.addColorStop(0, 'rgba(6, 12, 28, 0.22)');
-            centerTint.addColorStop(1, 'rgba(4, 8, 20, 0.48)');
-            ctx.fillStyle = centerTint;
-            ctx.fillRect(0, 0, BOARD_CANVAS_W, BOARD_CANVAS_H);
           } else {
             const fallbackBg = ctx.createRadialGradient(
               BOARD_CANVAS_W / 2,
@@ -190,25 +177,19 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
               BOARD_CANVAS_H / 2,
               520,
             );
-            fallbackBg.addColorStop(0, '#13203d');
-            fallbackBg.addColorStop(1, '#070b17');
+            fallbackBg.addColorStop(0, '#f8ecd4');
+            fallbackBg.addColorStop(1, '#9bd5f8');
             ctx.fillStyle = fallbackBg;
             ctx.fillRect(0, 0, BOARD_CANVAS_W, BOARD_CANVAS_H);
           }
 
-          // Ambient pulsing crystal glow motes
-          const motePulse = 0.25 + 0.15 * Math.sin(nowMs * 0.0025);
-          const leftCrystal = ctx.createRadialGradient(132, 118, 4, 132, 118, 68);
-          leftCrystal.addColorStop(0, `rgba(56, 189, 248, ${motePulse})`);
-          leftCrystal.addColorStop(1, 'rgba(56, 189, 248, 0)');
-          ctx.fillStyle = leftCrystal;
-          ctx.fillRect(60, 45, 145, 145);
-
-          const rightCrystal = ctx.createRadialGradient(828, 360, 4, 828, 360, 74);
-          rightCrystal.addColorStop(0, `rgba(56, 189, 248, ${motePulse})`);
-          rightCrystal.addColorStop(1, 'rgba(56, 189, 248, 0)');
-          ctx.fillStyle = rightCrystal;
-          ctx.fillRect(750, 285, 160, 160);
+          // Subtle sunlit shimmer motes
+          const motePulse = 0.16 + 0.1 * Math.sin(nowMs * 0.0022);
+          const sunGlow = ctx.createRadialGradient(BOARD_CANVAS_W * 0.5, 48, 12, BOARD_CANVAS_W * 0.5, 48, 220);
+          sunGlow.addColorStop(0, `rgba(255, 248, 220, ${motePulse})`);
+          sunGlow.addColorStop(1, 'rgba(255, 248, 220, 0)');
+          ctx.fillStyle = sunGlow;
+          ctx.fillRect(240, 0, 480, 220);
 
           // Context Overheat / Overflow Arena Rim Warning
           if (p.mode === 'combat' && currFrame) {
@@ -223,7 +204,7 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
             }
           }
 
-          // 1. Draw Stylized Translucent 4x6 Hex Grid on the Stone Stage
+          // 1. Draw Stylized Sunlit Translucent 4x6 Hex Grid on the Marble Stage
           const showStrongGrid = p.mode === 'prep' || Boolean(p.draggingUid);
           for (let r = 0; r < BOARD_ROWS; r++) {
             for (let c = 0; c < BOARD_COLS; c++) {
@@ -231,35 +212,35 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
               const isPlayerRow = r >= 2;
               const isHovered = p.hoveredHex?.row === r && p.hoveredHex?.col === c;
 
-              let fill = 'rgba(10, 18, 36, 0.22)';
+              let fill = 'rgba(255, 252, 240, 0.16)';
               let stroke = isPlayerRow
-                ? 'rgba(56, 189, 248, 0.28)'
-                : 'rgba(244, 63, 94, 0.16)';
-              let lw = 1.2;
+                ? 'rgba(180, 128, 38, 0.48)'
+                : 'rgba(225, 29, 72, 0.26)';
+              let lw = 1.3;
 
               if (p.mode === 'combat') {
-                fill = 'rgba(10, 18, 36, 0.12)';
-                stroke = 'rgba(148, 163, 184, 0.12)';
+                fill = 'rgba(255, 255, 255, 0.06)';
+                stroke = 'rgba(180, 145, 88, 0.22)';
               } else if (isHovered) {
                 fill = isPlayerRow
-                  ? 'rgba(34, 211, 238, 0.34)'
+                  ? 'rgba(14, 165, 233, 0.3)'
                   : 'rgba(244, 63, 94, 0.22)';
-                stroke = isPlayerRow ? '#67e8f9' : '#fb7185';
+                stroke = isPlayerRow ? '#0284c7' : '#e11d48';
                 lw = 2.6;
               } else if (p.draggingUid && isPlayerRow) {
-                fill = 'rgba(34, 211, 238, 0.16)';
-                stroke = 'rgba(56, 189, 248, 0.55)';
+                fill = 'rgba(14, 165, 233, 0.2)';
+                stroke = 'rgba(2, 132, 199, 0.72)';
                 lw = 1.8;
               } else if (showStrongGrid && isPlayerRow) {
-                fill = 'rgba(15, 29, 58, 0.42)';
-                stroke = 'rgba(251, 191, 36, 0.32)';
+                fill = 'rgba(255, 250, 232, 0.28)';
+                stroke = 'rgba(196, 142, 42, 0.56)';
               }
 
               drawHex(ctx, x, y, HEX_RADIUS - 2.5, fill, stroke, lw);
             }
           }
 
-          // Subtle glowing tactical midline during prep
+          // Subtle golden tactical midline during prep
           if (p.mode === 'prep') {
             const midY =
               (hexToPixel(1, 0, HEX_RADIUS, HEX_ORIGIN_X, HEX_ORIGIN_Y).y +
@@ -267,11 +248,11 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
               2;
             ctx.save();
             ctx.setLineDash([8, 8]);
-            ctx.strokeStyle = 'rgba(251, 191, 36, 0.32)';
-            ctx.lineWidth = 1.2;
+            ctx.strokeStyle = 'rgba(180, 125, 35, 0.5)';
+            ctx.lineWidth = 1.5;
             ctx.beginPath();
-            ctx.moveTo(228, midY);
-            ctx.lineTo(735, midY);
+            ctx.moveTo(235, midY);
+            ctx.lineTo(725, midY);
             ctx.stroke();
             ctx.restore();
           }
@@ -445,11 +426,11 @@ export const CombatCanvas: React.FC<CombatCanvasProps> = (props) => {
             ctx.save();
             if (u.isDragging) ctx.globalAlpha = 0.35;
 
-            // 1. Ground contact shadow
+            // 1. Soft sunlit contact shadow
             const shadowScale = Math.max(0.65, 1 - hop * 0.02);
             ctx.beginPath();
             ctx.ellipse(u.px, u.py + 16, (u.isBoss ? 34 : 24) * shadowScale, (u.isBoss ? 12 : 9) * shadowScale, 0, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+            ctx.fillStyle = 'rgba(72, 54, 32, 0.36)';
             ctx.fill();
 
             // 2. Pedestal Aura Ring (Star level / Selection / Boss / Hallucination Shield)

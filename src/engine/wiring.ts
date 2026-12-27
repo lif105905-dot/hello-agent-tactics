@@ -9,10 +9,10 @@ export interface UnitBusBuffs {
   busCount: number;
 }
 
-const TOOL_PROVIDERS = new Set(['toolreg', 'mcp', 'architect']);
-const TOOL_CONSUMERS = new Set(['react', 'plansolve', 'rag', 'grpo', 'prompter']);
+const TOOL_PROVIDERS = new Set(['toolreg', 'lowcode', 'mcp', 'architect']);
+const TOOL_CONSUMERS = new Set(['react', 'plansolve', 'rag', 'grpo', 'prompter', 'langgraph']);
 const GSSC_PROVIDERS = new Set(['gssc', 'architect']);
-const GSSC_CONSUMERS = new Set(['rag', 'workmem', 'episodic', 'plansolve', 'grpo', 'react']);
+const GSSC_CONSUMERS = new Set(['rag', 'workmem', 'episodic', 'plansolve', 'grpo', 'react', 'langgraph']);
 const REFLECT_PROVIDERS = new Set(['reflection']);
 const A2A_PROVIDERS = new Set(['a2a']);
 

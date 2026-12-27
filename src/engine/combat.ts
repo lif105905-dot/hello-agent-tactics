@@ -559,6 +559,73 @@ export function simulateCombat(input: CombatSimulationInput): CombatRecording {
         pushTrace(tick, 'Thought', u, `环境感知护盾 +${shieldAmt}，标记 ${target.name} 弱点`, 'Perceive -> 暴露敌方脆弱状态使全队集火增伤。');
         break;
       }
+      case 'symbolic': {
+        const shieldAmt = Math.round(215 * skillAmp);
+        u.shield += shieldAmt;
+        target.hallucinationShield = Math.max(0, target.hallucinationShield - 0.25);
+        applyDamage(u, target, 150 * skillAmp, true, true, tick, frameVfx, '📐');
+        frameVfx.push({
+          id: `vfx_${++vfxSeq}`,
+          tick,
+          kind: 'grounded_crit',
+          fromX: u.x,
+          fromY: u.y,
+          toX: target.x,
+          toY: target.y,
+          color: '#ef4444',
+          text: '规则破盾',
+        });
+        pushTrace(tick, 'Align', u, `专家规则裁决对 ${target.name} 造成零幻觉真伤并削减 25% 幻觉盾`, 'Ch2 符号主义：确定性逻辑推理零幻觉，稳健破除虚幻防线。');
+        break;
+      }
+      case 'lowcode': {
+        applyDamage(u, target, 175 * skillAmp, true, true, tick, frameVfx, '🧩');
+        for (const a of allies) {
+          if (a.uid !== u.uid && hexDistance(u, a) === 1) {
+            a.mana = Math.min(a.maxMana, a.mana + 24);
+            a.shield += Math.round(130 * skillAmp);
+          }
+        }
+        frameVfx.push({
+          id: `vfx_${++vfxSeq}`,
+          tick,
+          kind: 'grounded_crit',
+          fromX: u.x,
+          fromY: u.y,
+          toX: target.x,
+          toY: target.y,
+          color: '#f97316',
+          text: '节点充蓝',
+        });
+        pushTrace(tick, 'ToolCall', u, `低代码工作流串联节点打击 ${target.name}，并为相邻队友充蓝 +24`, 'Ch5 低代码平台：可视化节点快速编排模型与插件协同。');
+        break;
+      }
+      case 'langgraph': {
+        const chainTargets = [...enemies]
+          .sort((a, b) => hexDistance(u, a) - hexDistance(u, b))
+          .slice(0, 3);
+        for (const ct of chainTargets) {
+          applyDamage(u, ct, 175 * skillAmp, true, true, tick, frameVfx, '🕸️');
+          frameVfx.push({
+            id: `vfx_${++vfxSeq}`,
+            tick,
+            kind: 'grounded_crit',
+            fromX: u.x,
+            fromY: u.y,
+            toX: ct.x,
+            toY: ct.y,
+            color: '#6366f1',
+          });
+        }
+        const lowAlly = [...allies].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        if (lowAlly) {
+          lowAlly.mana = Math.min(lowAlly.maxMana, lowAlly.mana + 28);
+          lowAlly.vulnerableTicks = 0;
+          lowAlly.hijackedTicks = 0;
+        }
+        pushTrace(tick, 'Protocol', u, `状态图有向路由电击 ${chainTargets.length} 名敌人并净化回蓝`, 'Ch6 LangGraph：有向状态图实现确定性多节点循环与检查点恢复。');
+        break;
+      }
       case 'prompter': {
         const dmg = 145 * skillAmp;
         applyDamage(u, target, dmg, false, true, tick, frameVfx);

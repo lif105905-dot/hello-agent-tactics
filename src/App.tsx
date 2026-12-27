@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Play, ShieldCheck, Sparkles, Trophy } from 'lucide-react';
+import { BookOpen, Play, RotateCw, ShieldCheck, Sparkles, Trophy } from 'lucide-react';
 import { AugmentModal } from './components/AugmentModal';
 import { BenchAndShop } from './components/BenchAndShop';
 import { CodexDrawer } from './components/CodexDrawer';
@@ -12,20 +12,22 @@ import {
   HEX_RADIUS,
 } from './components/CombatCanvas';
 import { HeroInspectorAndDps } from './components/HeroInspectorAndDps';
+import { PromptCardModal } from './components/PromptCardModal';
 import { RoundReviewModal } from './components/RoundReviewModal';
 import { TopHud } from './components/TopHud';
 import { TraitSidebar } from './components/TraitSidebar';
-import { BLUEPRINTS } from './data/blueprints';
+import { ACT_DEFINITIONS, BLUEPRINTS } from './data/blueprints';
 import { ITEMS } from './data/items';
 import { ARENA_BG_URL, getUnitSpriteUrl, preloadAllSprites } from './data/sprites';
-import { UNITS } from './data/units';
+import { UNIT_LIST, UNITS } from './data/units';
+import { WAVES } from './data/waves';
 import { BOARD_COLS, BOARD_ROWS, hexToPixel } from './engine/hex';
 import { BENCH_SIZE } from './engine/shop';
 import { previewItemCombine } from './engine/synergy';
 import { useGameStore } from './store/useGameStore';
 import { BoardUnitInstance, HexCoord } from './types/game';
 
-const SHOWCASE_HEROES = ['sensor', 'react', 'gssc', 'grpo', 'architect'] as const;
+const SHOWCASE_HEROES = ['sensor', 'react', 'lowcode', 'grpo', 'architect'] as const;
 
 export default function App() {
   const g = useGameStore();
@@ -36,7 +38,6 @@ export default function App() {
   const [hoveredHex, setHoveredHex] = useState<HexCoord | null>(null);
   const [hoveredEnemyId, setHoveredEnemyId] = useState<string | null>(null);
 
-  // Playback state for deterministic 60fps Canvas combat
   const [playhead, setPlayhead] = useState(0);
   const [speed, setSpeed] = useState<number>(1);
   const [paused, setPaused] = useState(false);
@@ -45,7 +46,6 @@ export default function App() {
     preloadAllSprites();
   }, []);
 
-  // Reset playhead when a new recording starts
   useEffect(() => {
     if (g.phase === 'COMBAT' && g.combatRecording) {
       setPlayhead(0);
@@ -53,7 +53,6 @@ export default function App() {
     }
   }, [g.phase, g.combatRecording]);
 
-  // 60fps playhead driver during COMBAT
   useEffect(() => {
     if (g.phase !== 'COMBAT' || !g.combatRecording || paused) return;
     const maxFrame = g.combatRecording.frames.length - 1;
@@ -74,7 +73,6 @@ export default function App() {
     return () => cancelAnimationFrame(rafId);
   }, [g.phase, g.combatRecording, paused, speed]);
 
-  // Transition COMBAT -> REVIEW automatically when playback finishes
   useEffect(() => {
     if (
       g.phase === 'COMBAT' &&
@@ -107,20 +105,19 @@ export default function App() {
   const activeBlueprint = BLUEPRINTS.find((b) => b.id === g.activeBlueprintId) ?? null;
   const hoveredEnemy = g.currentWaveDef.enemies.find((e) => e.id === hoveredEnemyId) ?? null;
 
-  // Game Title Screen — Visual Hero Showcase!
+  // Bright Sunlit 3D Title Showcase Screen
   if (g.phase === 'TITLE') {
     return (
-      <div className="min-h-screen relative flex flex-col items-center justify-center p-6 overflow-hidden bg-[#060a16]">
-        {/* Atmospheric Arena Backdrop */}
+      <div className="min-h-screen relative flex flex-col items-center justify-center p-6 overflow-hidden bg-gradient-to-b from-[#bae6fd] via-[#e0f2fe] to-[#fef3c7]">
         <img
           src={ARENA_BG_URL}
           alt=""
-          className="absolute inset-0 w-full h-full object-cover opacity-35 scale-105 blur-[2px] pointer-events-none select-none"
+          className="absolute inset-0 w-full h-full object-cover opacity-55 scale-105 pointer-events-none select-none"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#060a16] via-[#060a16]/60 to-[#060a16]/80 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-b from-sky-200/45 via-white/55 to-amber-100/80 backdrop-blur-[1.5px] pointer-events-none" />
 
-        <div className="relative z-10 max-w-3xl w-full flex flex-col items-center text-center space-y-6">
-          {/* Hero Lineup Showcase */}
+        <div className="relative z-10 max-w-3xl w-full flex flex-col items-center text-center space-y-5">
+          {/* 3D Miniature Figurine Hero Lineup */}
           <div className="flex items-end justify-center gap-2 sm:gap-5 pt-2">
             {SHOWCASE_HEROES.map((id, i) => {
               const isCenter = i === 2;
@@ -129,56 +126,91 @@ export default function App() {
                 <div
                   key={id}
                   className={`relative flex flex-col items-center transition-transform hover:-translate-y-2 ${
-                    isCenter ? 'scale-115 z-20' : isInner ? 'scale-100 z-10' : 'scale-90 opacity-90'
+                    isCenter ? 'scale-115 z-20' : isInner ? 'scale-100 z-10' : 'scale-90 opacity-95'
                   }`}
                 >
-                  <div
-                    className="absolute bottom-1 w-16 h-6 rounded-full blur-md opacity-50"
-                    style={{ backgroundColor: UNITS[id].color }}
-                  />
+                  <div className="absolute bottom-1 w-16 h-4 rounded-full bg-amber-900/20 blur-sm" />
                   <img
                     src={getUnitSpriteUrl(id, 'player')}
                     alt={UNITS[id].name}
-                    className="relative w-20 h-20 sm:w-28 sm:h-28 object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.85)]"
+                    className="relative w-20 h-20 sm:w-28 sm:h-28 object-contain drop-shadow-[0_10px_14px_rgba(30,41,59,0.28)]"
                   />
                 </div>
               );
             })}
           </div>
 
-          <div className="space-y-2">
-            <h1 className="text-4xl sm:text-6xl font-black tracking-tight bg-gradient-to-b from-amber-200 via-amber-400 to-orange-500 bg-clip-text text-transparent drop-shadow-[0_4px_24px_rgba(251,191,36,0.35)]">
+          <div className="space-y-1.5">
+            <h1 className="text-4xl sm:text-6xl font-black tracking-tight bg-gradient-to-b from-amber-600 via-orange-500 to-rose-500 bg-clip-text text-transparent drop-shadow-[0_2px_10px_rgba(255,255,255,0.9)]">
               Hello-Agent 弈境
             </h1>
-            <p className="text-sm sm:text-base text-cyan-100/90 font-medium">
-              金铲铲式智能体自走棋 · 排兵布阵玩懂 Hello-Agents 核心架构
+            <p className="text-sm sm:text-base text-slate-800 font-bold">
+              晴空浮岛智能体自走棋 · 16 关四大篇章玩通 Hello-Agents 全书与实战提示词
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-2 w-full sm:w-auto">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1 w-full sm:w-auto">
+            {g.savedRun && (
+              <button
+                onClick={g.resumeSavedRun}
+                className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-black text-base flex items-center justify-center gap-2 shadow-xl shadow-emerald-500/30 transition hover:scale-105 cursor-pointer"
+              >
+                <RotateCw className="w-4 h-4" />
+                继续第 {g.savedRun.wave} 关
+              </button>
+            )}
+
             <button
-              onClick={() => g.startNewRun('campaign')}
-              className="w-full sm:w-auto px-9 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-base flex items-center justify-center gap-2 shadow-2xl shadow-amber-500/35 transition hover:scale-105 cursor-pointer"
+              onClick={() => g.startNewRun('campaign', 1)}
+              className="w-full sm:w-auto px-9 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-white font-black text-base flex items-center justify-center gap-2 shadow-xl shadow-orange-500/35 transition hover:scale-105 cursor-pointer"
             >
-              <Play className="w-5 h-5 fill-slate-950" />
-              开始闯关
+              <Play className="w-5 h-5 fill-white" />
+              {g.savedRun ? '从头闯关 (16关)' : '开始闯关 (16关)'}
             </button>
 
             <button
-              onClick={() => g.startNewRun('sandbox')}
-              className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border-2 border-cyan-400/50 text-cyan-100 font-bold text-sm flex items-center justify-center gap-2 shadow-xl transition hover:scale-105 cursor-pointer"
+              onClick={() => g.startNewRun('sandbox', 1)}
+              className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-white/90 hover:bg-white border-2 border-sky-400 text-sky-900 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg transition hover:scale-105 cursor-pointer"
             >
-              <Sparkles className="w-4 h-4 text-amber-300" />
+              <Sparkles className="w-4 h-4 text-amber-500" />
               自由全池模式
             </button>
           </div>
 
+          {/* 4-Act Quick-Jump Pills */}
+          <div className="w-full max-w-2xl pt-1">
+            <div className="text-[11px] font-bold text-slate-600 mb-2">
+              也可直接跳至任意篇章试玩（自动配齐对应等级、金币与起手阵容）：
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {ACT_DEFINITIONS.map((act) => (
+                <button
+                  key={act.act}
+                  onClick={() => g.startNewRun('campaign', act.act)}
+                  className="rounded-xl bg-white/85 hover:bg-white border border-amber-300/80 hover:border-amber-500 px-2.5 py-2 text-left shadow-sm hover:shadow-md transition cursor-pointer"
+                >
+                  <div className="flex items-center justify-between text-[11px] font-black text-slate-900">
+                    <span>第 {act.roman} 篇</span>
+                    <span
+                      className="px-1.5 py-0.5 rounded-full text-[9px] text-white font-mono"
+                      style={{ backgroundColor: act.color }}
+                    >
+                      W{act.startWave}-{act.endWave}
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-bold text-slate-700 mt-0.5">{act.name}</div>
+                  <div className="text-[10px] text-slate-500">{act.chapters}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <button
             onClick={() => setCodexOpen(true)}
-            className="px-4 py-1.5 rounded-full bg-slate-900/75 hover:bg-slate-800 border border-slate-700 text-xs text-slate-300 hover:text-amber-200 flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-1.5 rounded-full bg-white/85 hover:bg-white border border-amber-300 text-xs font-bold text-slate-700 hover:text-amber-800 flex items-center gap-1.5 shadow-sm cursor-pointer"
           >
-            <BookOpen className="w-3.5 h-3.5" />
-            智能体图鉴 ({g.codex.unlockedUnitIds.length}/15)
+            <BookOpen className="w-3.5 h-3.5 text-amber-600" />
+            智能体图鉴 ({g.codex.unlockedUnitIds.length}/{UNIT_LIST.length} 英雄 · {g.codex.clearedWaves.length}/{WAVES.length} 关)
           </button>
         </div>
 
@@ -188,7 +220,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#060a16] text-slate-100">
+    <div className="min-h-screen flex flex-col bg-gradient-to-b from-[#d8f0ff] via-[#ecf6ff] to-[#faf1df] text-slate-900">
       <TopHud
         phase={g.phase}
         mode={g.mode}
@@ -212,19 +244,19 @@ export default function App() {
 
       {/* Star-Up & Toast Notifications */}
       {g.starUpToast && (
-        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 px-5 py-2 rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 font-black text-sm shadow-2xl shadow-amber-500/50 animate-bounce pointer-events-none">
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 px-5 py-2 rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 font-black text-sm shadow-2xl shadow-amber-500/40 animate-bounce pointer-events-none">
           {g.starUpToast.text}
         </div>
       )}
       {g.notice && (
-        <div className="fixed top-14 right-5 z-50 px-3.5 py-2 rounded-xl bg-slate-900/95 border border-amber-400/50 text-amber-100 text-xs font-semibold shadow-xl pointer-events-none">
+        <div className="fixed top-14 right-5 z-50 px-3.5 py-2 rounded-xl bg-white/95 border-2 border-amber-400 text-amber-900 text-xs font-bold shadow-xl pointer-events-none">
           {g.notice}
         </div>
       )}
 
       {/* Main Arena Stage */}
       <main className="flex-1 w-full max-w-[1400px] mx-auto px-2 sm:px-3 py-2 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-2.5 min-h-0">
-        {/* Left: Compact Floating TFT Trait Rail */}
+        {/* Left: Compact Floating Sunlit TFT Trait Rail */}
         <TraitSidebar
           activeTraits={g.activeTraits}
           busLinks={g.busTopology.links}
@@ -233,9 +265,9 @@ export default function App() {
           onSelectBlueprint={g.setActiveBlueprintId}
         />
 
-        {/* Center: Full-Size 16:9 Cyber-Fantasy Arena + Integrated Bench Pedestals */}
+        {/* Center: Full-Size 16:9 Sunlit Sky-Island Arena + Integrated 6-Slot Stone Bench */}
         <section className="flex-1 min-w-0 w-full flex flex-col items-center">
-          <div className="relative w-full max-w-[960px] aspect-[16/9] rounded-2xl overflow-hidden border-2 border-amber-500/35 shadow-[0_0_50px_rgba(14,165,233,0.16)] bg-[#080e1f]">
+          <div className="relative w-full max-w-[960px] aspect-[16/9] rounded-2xl overflow-hidden border-2 border-amber-400/70 shadow-[0_14px_40px_rgba(14,116,144,0.18)] bg-[#c9e9ff]">
             <CombatCanvas
               mode={g.phase === 'COMBAT' || g.phase === 'REVIEW' ? 'combat' : 'prep'}
               prepPlayerUnits={g.deployedUnits}
@@ -256,15 +288,15 @@ export default function App() {
 
             {/* Minimal Top-Center Wave Tag Pill on Arena */}
             {g.phase === 'PREP' && (
-              <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-2 px-3 py-1 rounded-full bg-slate-950/80 border border-amber-400/35 backdrop-blur-sm text-[11px]">
-                <span className="font-bold text-amber-200">{g.currentWaveDef.problemTag}</span>
+              <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-2 px-3 py-1 rounded-full bg-white/88 border border-amber-300 backdrop-blur-sm text-[11px] shadow-sm">
+                <span className="font-extrabold text-amber-900">{g.currentWaveDef.problemTag}</span>
                 {g.wave === 1 && g.onboardingStep < 3 && (
-                  <span className="text-cyan-300 hidden sm:inline">· 拖拽棋子上阵，相邻触发能量连线</span>
+                  <span className="text-sky-700 font-semibold hidden sm:inline">· 拖拽棋子上阵，相邻触发能量连线</span>
                 )}
               </div>
             )}
 
-            {/* Interactive 4x6 Hex Hitbox Overlay (percentage-scaled to match Canvas 1:1!) */}
+            {/* Interactive 4x6 Hex Hitbox Overlay */}
             {g.phase === 'PREP' && (
               <div className="absolute inset-0 z-10">
                 {Array.from({ length: BOARD_ROWS }).map((_, r) =>
@@ -283,10 +315,10 @@ export default function App() {
                       <div
                         key={`${r}_${c}`}
                         style={{
-                          left: `${((x - 36) / BOARD_CANVAS_W) * 100}%`,
-                          top: `${((y - 36) / BOARD_CANVAS_H) * 100}%`,
-                          width: `${(72 / BOARD_CANVAS_W) * 100}%`,
-                          height: `${(72 / BOARD_CANVAS_H) * 100}%`,
+                          left: `${((x - 34) / BOARD_CANVAS_W) * 100}%`,
+                          top: `${((y - 34) / BOARD_CANVAS_H) * 100}%`,
+                          width: `${(68 / BOARD_CANVAS_W) * 100}%`,
+                          height: `${(68 / BOARD_CANVAS_H) * 100}%`,
                         }}
                         draggable={Boolean(playerUnit)}
                         onDragStart={() => {
@@ -347,34 +379,36 @@ export default function App() {
 
                 {/* Compact Enemy Hover Tooltip */}
                 {hoveredEnemy && (
-                  <div className="absolute top-11 left-1/2 -translate-x-1/2 pointer-events-none bg-slate-950/92 border border-rose-500/50 rounded-xl px-3 py-1.5 text-xs flex items-center gap-2.5 shadow-xl z-30">
+                  <div className="absolute top-11 left-1/2 -translate-x-1/2 pointer-events-none bg-white/95 border-2 border-rose-300 rounded-xl px-3 py-1.5 text-xs flex items-center gap-2.5 shadow-xl z-30">
                     <img
                       src={getUnitSpriteUrl(hoveredEnemy.id, 'enemy')}
                       alt={hoveredEnemy.name}
                       className="w-8 h-8 object-contain"
                     />
                     <div>
-                      <div className="font-bold text-rose-200 flex items-center gap-1.5">
+                      <div className="font-black text-rose-800 flex items-center gap-1.5">
                         <span>{hoveredEnemy.name}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200 text-[10px] font-mono">
+                        <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-mono font-bold">
                           {hoveredEnemy.intentTag}
                         </span>
                       </div>
-                      <div className="text-[10px] text-slate-300">HP {hoveredEnemy.maxHp} · 甲 {hoveredEnemy.armor}</div>
+                      <div className="text-[10px] font-semibold text-slate-600">
+                        HP {hoveredEnemy.maxHp} · 甲 {hoveredEnemy.armor}
+                      </div>
                     </div>
                   </div>
                 )}
               </div>
             )}
 
-            {/* Integrated 6-Slot Bench Pedestals right on the Arena's Gilded Bottom Ledge! */}
+            {/* Integrated 6-Slot Bench Pedestals aligned with the sunlit arena's 6 stone squares! */}
             <div
               className="absolute z-20 grid grid-cols-6 gap-1.5 items-end"
               style={{
-                left: '18.5%',
-                right: '18.5%',
-                top: '76%',
-                bottom: '7.5%',
+                left: '23%',
+                right: '23%',
+                top: '74%',
+                bottom: '12%',
               }}
             >
               {Array.from({ length: BENCH_SIZE }).map((_, slotIdx) => {
@@ -413,25 +447,25 @@ export default function App() {
                       if (u && g.phase === 'PREP') setDraggingUid(u.uid);
                     }}
                     title={u && def ? `${def.name}（双击上阵或拖到棋盘）` : '备战台空位'}
-                    className={`relative h-full rounded-xl border transition flex flex-col items-center justify-end pb-1 select-none ${
+                    className={`relative h-full rounded-xl border transition flex flex-col items-center justify-end pb-0.5 select-none ${
                       u && def
                         ? isSelected
-                          ? 'bg-amber-400/20 border-amber-300 shadow-[0_0_14px_rgba(251,191,36,0.45)] cursor-pointer'
-                          : 'bg-slate-950/35 border-amber-400/35 hover:border-cyan-300/80 hover:bg-cyan-400/15 cursor-pointer'
-                        : 'bg-slate-950/20 border-amber-500/20 hover:border-amber-400/45'
+                          ? 'bg-amber-300/35 border-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.5)] cursor-pointer'
+                          : 'bg-white/20 border-amber-500/40 hover:border-sky-500 hover:bg-sky-200/30 cursor-pointer'
+                        : 'bg-transparent border-transparent hover:border-amber-500/45 hover:bg-white/15'
                     }`}
                   >
                     {u && def ? (
                       <>
-                        <span className="absolute top-0.5 left-1 text-[9px] font-bold text-amber-300 drop-shadow">
+                        <span className="absolute top-0 left-1 text-[9px] font-black text-amber-600 drop-shadow-[0_1px_1px_rgba(255,255,255,0.9)]">
                           {'★'.repeat(u.star)}
                         </span>
                         <img
                           src={getUnitSpriteUrl(def.id, 'player')}
                           alt={def.name}
-                          className="w-[74%] h-[78%] object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.85)] -mt-2 pointer-events-none"
+                          className="w-[78%] h-[82%] object-contain drop-shadow-[0_4px_5px_rgba(30,41,59,0.35)] -mt-2 pointer-events-none"
                         />
-                        <span className="text-[9px] font-bold text-slate-100 leading-none truncate max-w-full px-1 drop-shadow">
+                        <span className="text-[9px] font-black text-slate-900 bg-white/80 rounded px-1 leading-tight truncate max-w-full">
                           {def.name.slice(0, 5)}
                         </span>
                         {previewCraft && (
@@ -460,7 +494,7 @@ export default function App() {
         />
       </main>
 
-      {/* Bottom: Classic TFT Illustrated 5-Card Shop + Compact Plugin Tray */}
+      {/* Bottom: Bright TFT Illustrated 5-Card Shop + Compact Plugin Tray */}
       <BenchAndShop
         phase={g.phase}
         gold={g.gold}
@@ -480,7 +514,16 @@ export default function App() {
         onStartCombat={g.startCombat}
       />
 
-      {/* Hex Augment 3-Choice Modal (Waves 3, 5, 8) */}
+      {/* Lightweight 3-Choice Prompt Card Modal (ONLY on Waves 3, 6, 10, 14) */}
+      {g.phase === 'PROMPT_CMD' && g.currentPromptEvent && (
+        <PromptCardModal
+          event={g.currentPromptEvent}
+          onSelect={g.selectPromptCommand}
+          onCancel={() => g.setPhase('PREP')}
+        />
+      )}
+
+      {/* Hex Augment 3-Choice Modal (Waves 4, 8, 12, 15) */}
       {g.phase === 'AUGMENT' && g.pendingAugments.length > 0 && (
         <AugmentModal wave={g.wave} options={g.pendingAugments} onSelect={g.selectAugment} />
       )}
@@ -491,6 +534,7 @@ export default function App() {
           waveDef={g.currentWaveDef}
           recording={g.combatRecording}
           previousMetrics={g.previousAttemptMetrics}
+          activePromptCommand={g.activePromptCommand}
           onDebugRetry={g.debugRetryWave}
           onContinue={g.continueAfterReview}
         />
@@ -498,35 +542,35 @@ export default function App() {
 
       {/* Victory / Defeat Final Screen */}
       {(g.phase === 'VICTORY' || g.phase === 'DEFEAT') && (
-        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur flex items-center justify-center p-4">
-          <div className="max-w-md w-full rounded-2xl bg-[#0b1326] border-2 border-amber-400/60 p-6 text-center space-y-4 shadow-2xl">
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-400/20 border border-amber-300/50 flex items-center justify-center">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="max-w-md w-full rounded-3xl bg-gradient-to-b from-[#fffdf8] to-[#f4f7fc] border-2 border-amber-400 p-6 text-center space-y-4 shadow-2xl">
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-100 border border-amber-300 flex items-center justify-center">
               {g.phase === 'VICTORY' ? (
-                <Trophy className="w-9 h-9 text-amber-300" />
+                <Trophy className="w-9 h-9 text-amber-500" />
               ) : (
-                <ShieldCheck className="w-9 h-9 text-rose-400" />
+                <ShieldCheck className="w-9 h-9 text-rose-500" />
               )}
             </div>
-            <h2 className="text-2xl font-black text-amber-100">
-              {g.phase === 'VICTORY' ? '恭喜登顶《Hello-Agent 弈境》！' : `止步第 ${g.wave} 关`}
+            <h2 className="text-2xl font-black text-slate-900">
+              {g.phase === 'VICTORY' ? '恭喜全通《Hello-Agent 弈境》！' : `止步第 ${g.wave} 关`}
             </h2>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-xs text-slate-600 leading-relaxed">
               {g.phase === 'VICTORY'
-                ? '你已率领智能体军团击溃全部 8 关挑战，解锁全书核心架构图鉴！'
-                : '图鉴进度已保存，再来一局试试不同架构羁绊与连线站位！'}
+                ? '你已率领智能体军团击溃全部 16 关四大篇章与终极奇点 Boss，融会贯通 Hello-Agents 全书精髓！'
+                : '图鉴进度已保存，可从任意篇章直接起手尝试新羁绊与连线站位！'}
             </p>
             <div className="flex items-center justify-center gap-3 pt-2">
               <button
                 onClick={() => setCodexOpen(true)}
-                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 text-xs font-bold cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold cursor-pointer"
               >
                 查看图鉴
               </button>
               <button
-                onClick={() => g.startNewRun('sandbox')}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs font-black cursor-pointer"
+                onClick={() => g.setPhase('TITLE')}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white text-xs font-black cursor-pointer shadow-lg"
               >
-                自由全池再来一局
+                返回主页选篇章
               </button>
             </div>
           </div>

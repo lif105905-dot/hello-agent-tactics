@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { assembleUnitPrompt } from '../../data/promptAssembler';
 import { PROMPT_COMMANDS } from '../../data/promptCommands';
-import { UNITS } from '../../data/units';
+import { UNIT_LIST, UNITS } from '../../data/units';
+import { WAVES } from '../../data/waves';
 import { BoardUnitInstance } from '../../types/game';
 import { simulateCombat } from '../combat';
 import { areHexesAdjacent, findNextStep, hexDistance, hexKey } from '../hex';
-import { resolveStarUps, rollShop } from '../shop';
+import { LEVEL_SHOP_ODDS, MAX_LEVEL, resolveStarUps, rollShop } from '../shop';
 import { computeActiveTraits, equipItemOnUnit } from '../synergy';
 import { computeArchitectureBuses } from '../wiring';
 
@@ -44,13 +45,14 @@ describe('Hex Grid & Pathfinding', () => {
 });
 
 describe('Architecture Bus Wiring & Traits', () => {
-  it('wires Tool Bus, GSSC Pipe, Reflect Arc, and A2A Mesh on adjacent hexes', () => {
+  it('wires Tool Bus (including LowCode & LangGraph), GSSC Pipe, Reflect Arc, and A2A Mesh', () => {
     const board = [
       makeUnit('u1', 'react', 2, 2),
-      makeUnit('u2', 'toolreg', 2, 3), // adjacent -> Tool Bus
+      makeUnit('u2', 'lowcode', 2, 3), // adjacent -> Tool Bus
       makeUnit('u3', 'gssc', 3, 2), // adjacent to react -> GSSC Pipe
       makeUnit('u4', 'reflection', 2, 1), // adjacent to react -> Reflect Arc
       makeUnit('u5', 'a2a', 3, 1), // adjacent to reflection & gssc -> A2A Mesh
+      makeUnit('u6', 'langgraph', 3, 3), // adjacent to lowcode & gssc -> Tool Bus + GSSC Pipe
     ];
     const { links, buffsByUid } = computeArchitectureBuses(board);
     expect(links.some((l) => l.type === 'tool_bus')).toBe(true);
@@ -58,7 +60,8 @@ describe('Architecture Bus Wiring & Traits', () => {
     expect(links.some((l) => l.type === 'reflect_arc')).toBe(true);
     expect(links.some((l) => l.type === 'a2a_mesh')).toBe(true);
     expect(buffsByUid['u1'].hasToolBus).toBe(true);
-    expect(buffsByUid['u1'].hasGsscPipe).toBe(true);
+    expect(buffsByUid['u6'].hasToolBus).toBe(true);
+    expect(buffsByUid['u6'].hasGsscPipe).toBe(true);
     expect(buffsByUid['u1'].reflectorUid).toBe('u4');
   });
 
@@ -71,7 +74,18 @@ describe('Architecture Bus Wiring & Traits', () => {
   });
 });
 
-describe('Shop, Star-Up & Prompt Item Crafting', () => {
+describe('16-Wave Campaign, 18-Hero Roster & Shop Scaling', () => {
+  it('covers 16 waves, 18 heroes, 4 prompt trial waves, and Level 8 odds', () => {
+    expect(WAVES.length).toBe(16);
+    expect(UNIT_LIST.length).toBe(18);
+    expect(Object.keys(PROMPT_COMMANDS).map(Number)).toEqual([3, 6, 10, 14]);
+    expect(MAX_LEVEL).toBe(8);
+    expect(LEVEL_SHOP_ODDS[8]).toBeDefined();
+    expect(UNITS.symbolic.baseHallucination).toBe(0);
+    expect(UNITS.lowcode.chapterNum).toBe(5);
+    expect(UNITS.langgraph.chapterNum).toBe(6);
+  });
+
   it('auto-combines base Prompt items and generates production System Prompts', () => {
     const res1 = equipItemOnUnit([], 'role');
     expect(res1.nextItems).toEqual(['role']);
@@ -97,7 +111,6 @@ describe('Shop, Star-Up & Prompt Item Crafting', () => {
     expect(merged.units[0].uid).toBe('on1');
     expect(merged.units[0].star).toBe(2);
     expect(merged.units[0].location.type).toBe('board');
-    // cot + role auto-combines into react_template, plus xml remains!
     expect(merged.units[0].items).toContain('react_template');
     expect(merged.units[0].items).toContain('xml');
     expect(merged.overflowItems.length).toBe(0);
@@ -108,6 +121,8 @@ describe('Shop, Star-Up & Prompt Item Crafting', () => {
     for (const slot of wave1Shop) {
       expect(UNITS[slot.defId!].unlockWave).toBeLessThanOrEqual(1);
     }
+    const wave12Shop = rollShop({ wave: 12, level: 8, mode: 'campaign', ownedUnits: [] });
+    expect(wave12Shop.length).toBe(5);
   });
 });
 
@@ -124,58 +139,65 @@ describe('Deterministic Combat Physics & Pedagogical Causality', () => {
     expect(r1.frames.length).toBe(r2.frames.length);
   });
 
-  it('proves GSSC Compressor slashes Context Peak on Wave 4 Context Worm', () => {
+  it('proves GSSC Compressor slashes Context Peak on Wave 9 Context Worm', () => {
     const withoutGssc = [
       makeUnit('u1', 'sensor', 2, 2, 2),
       makeUnit('u2', 'rag', 3, 1, 2),
       makeUnit('u3', 'react', 3, 2, 2),
       makeUnit('u4', 'prompter', 3, 3, 2),
+      makeUnit('u5', 'lowcode', 3, 4, 2),
     ];
     const withGssc = [
       makeUnit('u1', 'sensor', 2, 2, 2),
       makeUnit('u2', 'rag', 3, 1, 2),
       makeUnit('u3', 'gssc', 3, 2, 2, ['gssc_template']),
       makeUnit('u4', 'react', 3, 3, 2),
+      makeUnit('u5', 'lowcode', 3, 4, 2),
     ];
-    const rNo = simulateCombat({ boardUnits: withoutGssc, wave: 4, augments: [], promptCommand: null, winsSoFar: 3, seed: 777 });
-    const rYes = simulateCombat({ boardUnits: withGssc, wave: 4, augments: [], promptCommand: null, winsSoFar: 3, seed: 777 });
+    const rNo = simulateCombat({ boardUnits: withoutGssc, wave: 9, augments: [], promptCommand: null, winsSoFar: 8, seed: 777 });
+    const rYes = simulateCombat({ boardUnits: withGssc, wave: 9, augments: [], promptCommand: null, winsSoFar: 8, seed: 777 });
     expect(rYes.metrics.peakContextLoad).toBeLessThan(rNo.metrics.peakContextLoad);
     expect(rYes.metrics.overflowCount).toBeLessThanOrEqual(rNo.metrics.overflowCount);
   });
 
-  it('proves Good Prompt Command outperforms Trap Prompt Command causally', () => {
+  it('proves Good Prompt Command outperforms Trap Prompt Command causally on Wave 10', () => {
     const board = [
       makeUnit('u1', 'sensor', 2, 2, 2),
       makeUnit('u2', 'react', 3, 2, 2),
-      makeUnit('u3', 'prompter', 3, 3, 2),
+      makeUnit('u3', 'lowcode', 3, 3, 2),
       makeUnit('u4', 'rag', 3, 1, 2),
+      makeUnit('u5', 'langgraph', 3, 4, 2),
     ];
-    const trapCmd = PROMPT_COMMANDS[5].options[0]; // 무차별 dump
-    const goodCmd = PROMPT_COMMANDS[5].options[1]; // GSSC 精选
+    const trapCmd = PROMPT_COMMANDS[10].options[0];
+    const goodCmd = PROMPT_COMMANDS[10].options[1];
 
-    const rTrap = simulateCombat({ boardUnits: board, wave: 5, augments: [], promptCommand: trapCmd, winsSoFar: 4, seed: 999 });
-    const rGood = simulateCombat({ boardUnits: board, wave: 5, augments: [], promptCommand: goodCmd, winsSoFar: 4, seed: 999 });
+    const rTrap = simulateCombat({ boardUnits: board, wave: 10, augments: [], promptCommand: trapCmd, winsSoFar: 9, seed: 999 });
+    const rGood = simulateCombat({ boardUnits: board, wave: 10, augments: [], promptCommand: goodCmd, winsSoFar: 9, seed: 999 });
     expect(rGood.metrics.overflowCount).toBeLessThan(rTrap.metrics.overflowCount);
     expect(rGood.metrics.hallucinationRate).toBeLessThanOrEqual(rTrap.metrics.hallucinationRate);
   });
 
-  it('proves XML Firewall & A2A block Wave 8 Prompt Injection hijacks', () => {
+  it('proves XML Firewall & A2A block Wave 16 Final Singularity Prompt Injection hijacks', () => {
     const protectedBoard = [
       makeUnit('u1', 'a2a', 2, 2, 2, ['xml_firewall']),
-      makeUnit('u2', 'grpo', 3, 2, 2, ['xml_firewall']),
-      makeUnit('u3', 'architect', 3, 3, 2, ['protocol_contract']),
-      makeUnit('u4', 'gssc', 3, 1, 2, ['gssc_template']),
-      makeUnit('u5', 'mcp', 2, 3, 2),
+      makeUnit('u2', 'mcp', 2, 3, 2, ['protocol_contract']),
+      makeUnit('u3', 'gssc', 3, 1, 2, ['gssc_template']),
+      makeUnit('u4', 'grpo', 3, 2, 2, ['self_consistency', 'langgpt_persona']),
+      makeUnit('u5', 'architect', 3, 3, 2, ['react_template', 'json_schema']),
+      makeUnit('u6', 'judge', 3, 4, 2, ['reflection_critique']),
+      makeUnit('u7', 'langgraph', 2, 4, 2, ['xml_firewall']),
+      makeUnit('u8', 'reflection', 2, 1, 2, ['grounding_guardrail']),
     ];
     const res = simulateCombat({
       boardUnits: protectedBoard,
-      wave: 8,
-      augments: ['mcp_ecosystem'],
-      promptCommand: PROMPT_COMMANDS[7].options[0], // XML firewall command
-      winsSoFar: 7,
+      wave: 16,
+      augments: ['mcp_ecosystem', 'sft_cold_start', 'gaia_benchmark', 'token_budget_ctrl'],
+      promptCommand: PROMPT_COMMANDS[14].options[0],
+      winsSoFar: 15,
       seed: 2026,
     });
     expect(res.metrics.injectionsSucceeded).toBe(0);
     expect(res.metrics.injectionsBlocked).toBeGreaterThan(0);
+    expect(res.metrics.winner).toBe('player');
   });
 });

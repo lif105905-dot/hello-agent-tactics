@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { sfx } from '../audio/sfx';
 import { AUGMENTS } from '../data/augments';
 import { BASE_ITEM_IDS, ITEMS } from '../data/items';
+import { PROMPT_COMMANDS } from '../data/promptCommands';
 import { UNIT_LIST, UNITS } from '../data/units';
 import { WAVES } from '../data/waves';
 import { simulateCombat } from '../engine/combat';
@@ -12,6 +13,7 @@ import {
   getFreeBenchSlot,
   getSellValue,
   LEVEL_XP_CURVE,
+  MAX_LEVEL,
   resolveStarUps,
   ROLL_COST,
   rollShop,
@@ -34,8 +36,11 @@ import {
   ShopSlot,
 } from '../types/game';
 
-const CODEX_STORAGE_KEY = 'hello_agent_tactics_codex_v1';
+const CODEX_STORAGE_KEY = 'hello_agent_tactics_codex_v2';
 const ONBOARDING_STORAGE_KEY = 'hello_agent_tactics_onboarding_v1';
+const RUN_STORAGE_KEY = 'hello_agent_tactics_run_v2';
+
+const AUGMENT_TRIGGER_WAVES = new Set([4, 8, 12, 15]);
 
 let uidCounter = 1;
 function nextUid(prefix = 'u'): string {
@@ -45,7 +50,7 @@ function nextUid(prefix = 'u'): string {
 
 function loadCodex(): CodexProgress {
   try {
-    const raw = localStorage.getItem(CODEX_STORAGE_KEY);
+    const raw = localStorage.getItem(CODEX_STORAGE_KEY) ?? localStorage.getItem('hello_agent_tactics_codex_v1');
     if (raw) return JSON.parse(raw) as CodexProgress;
   } catch {
     // ignore storage errors
@@ -68,6 +73,49 @@ function saveCodex(c: CodexProgress) {
   }
 }
 
+export interface SavedRunState {
+  mode: GameMode;
+  wave: number;
+  winsSoFar: number;
+  playerHp: number;
+  gold: number;
+  level: number;
+  xp: number;
+  freeRolls: number;
+  units: BoardUnitInstance[];
+  shop: ShopSlot[];
+  itemBag: ItemId[];
+  removers: number;
+  augments: string[];
+  activeBlueprintId: string | null;
+}
+
+function loadSavedRun(): SavedRunState | null {
+  try {
+    const raw = localStorage.getItem(RUN_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SavedRunState;
+    if (parsed && parsed.wave >= 1 && parsed.wave <= WAVES.length && Array.isArray(parsed.units)) {
+      return parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function saveRunToStorage(run: SavedRunState | null) {
+  try {
+    if (!run) {
+      localStorage.removeItem(RUN_STORAGE_KEY);
+    } else {
+      localStorage.setItem(RUN_STORAGE_KEY, JSON.stringify(run));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function pickRandomBaseItem(): BaseItemId {
   return BASE_ITEM_IDS[Math.floor(Math.random() * BASE_ITEM_IDS.length)];
 }
@@ -80,6 +128,75 @@ interface PrepSnapshot {
   xp: number;
   removers: number;
   activePromptCommand: PromptCommandOption | null;
+}
+
+function buildActStarter(startAct: 1 | 2 | 3 | 4, selectedMode: GameMode) {
+  if (startAct === 2) {
+    return {
+      wave: 5,
+      level: 5,
+      gold: selectedMode === 'sandbox' ? 22 : 16,
+      units: [
+        { uid: nextUid('u'), defId: 'sensor', star: 2 as const, items: ['guardrail'] as ItemId[], location: { type: 'board' as const, row: 2, col: 2 }, episodicStacks: 0 },
+        { uid: nextUid('u'), defId: 'reflection', star: 1 as const, items: [] as ItemId[], location: { type: 'board' as const, row: 2, col: 3 }, episodicStacks: 0 },
+        { uid: nextUid('u'), defId: 'react', star: 2 as const, items: ['react_template'] as ItemId[], location: { type: 'board' as const, row: 3, col: 2 }, episodicStacks: 0 },
+        { uid: nextUid('u'), defId: 'toolreg', star: 1 as const, items: [] as ItemId[], location: { type: 'board' as const, row: 3, col: 3 }, episodicStacks: 0 },
+        { uid: nextUid('u'), defId: 'plansolve', star: 1 as const, items: [] as ItemId[], location: { type: 'board' as const, row: 3, col: 1 }, episodicStacks: 0 },
+      ],
+      itemBag: ['role', 'xml'] as ItemId[],
+      augments: ['low_temp_det'],
+      blueprint: 'react_tool_rush',
+    };
+  }
+  if (startAct === 3) {
+    return {
+      wave: 9,
+      level: 6,
+      gold: selectedMode === 'sandbox' ? 26 : 20,
+      units: [
+        { uid: nextUid('u'), defId: 'workmem', star: 2 as const, items: ['grounding_guardrail'] as ItemId[], location: { type: 'board' as const, row: 2, col: 2 }, episodicStacks: 0 },
+        { uid: nextUid('u'), defId: 'reflection', star: 2 as const, items: [] as ItemId[], location: { type: 'board' as const, row: 2, col: 3 }, episodicStacks: 0 },
+        { uid: nextUid('u'), defId: 'rag', star: 2 as const, items: ['json_schema'] as ItemId[], location: { type: 'board' as const, row: 3, col: 1 }, episodicStacks: 0 },
+        { uid: nextUid('u'), defId: 'gssc', star: 2 as const, items: ['gssc_template'] as ItemId[], location: { type: 'board' as const, row: 3, col: 2 }, episodicStacks: 0 },
+        { uid: nextUid('u'), defId: 'lowcode', star: 2 as const, items: [] as ItemId[], location: { type: 'board' as const, row: 3, col: 3 }, episodicStacks: 0 },
+        { uid: nextUid('u'), defId: 'langgraph', star: 1 as const, items: ['react_template'] as ItemId[], location: { type: 'board' as const, row: 3, col: 4 }, episodicStacks: 0 },
+      ],
+      itemBag: ['xml', 'cot'] as ItemId[],
+      augments: ['low_temp_det', 'token_budget_ctrl'],
+      blueprint: 'rag_gssc_clean',
+    };
+  }
+  if (startAct === 4) {
+    return {
+      wave: 13,
+      level: 7,
+      gold: selectedMode === 'sandbox' ? 30 : 24,
+      units: [
+        { uid: nextUid('u'), defId: 'a2a', star: 2 as const, items: ['xml_firewall'] as ItemId[], location: { type: 'board' as const, row: 2, col: 2 }, episodicStacks: 0 },
+        { uid: nextUid('u'), defId: 'mcp', star: 2 as const, items: ['protocol_contract'] as ItemId[], location: { type: 'board' as const, row: 2, col: 3 }, episodicStacks: 0 },
+        { uid: nextUid('u'), defId: 'gssc', star: 2 as const, items: ['gssc_template'] as ItemId[], location: { type: 'board' as const, row: 3, col: 1 }, episodicStacks: 0 },
+        { uid: nextUid('u'), defId: 'react', star: 2 as const, items: ['react_template'] as ItemId[], location: { type: 'board' as const, row: 3, col: 2 }, episodicStacks: 0 },
+        { uid: nextUid('u'), defId: 'langgraph', star: 2 as const, items: ['json_schema'] as ItemId[], location: { type: 'board' as const, row: 3, col: 3 }, episodicStacks: 0 },
+        { uid: nextUid('u'), defId: 'judge', star: 2 as const, items: [] as ItemId[], location: { type: 'board' as const, row: 3, col: 4 }, episodicStacks: 0 },
+        { uid: nextUid('u'), defId: 'grpo', star: 1 as const, items: ['self_consistency'] as ItemId[], location: { type: 'board' as const, row: 3, col: 0 }, episodicStacks: 0 },
+      ],
+      itemBag: ['xml', 'guardrail'] as ItemId[],
+      augments: ['mcp_ecosystem', 'token_budget_ctrl', 'gaia_benchmark'],
+      blueprint: 'a2a_grpo_endgame',
+    };
+  }
+  return {
+    wave: 1,
+    level: 3,
+    gold: selectedMode === 'sandbox' ? 16 : 10,
+    units: [
+      { uid: nextUid('u'), defId: 'sensor', star: 1 as const, items: [] as ItemId[], location: { type: 'board' as const, row: 2, col: 2 }, episodicStacks: 0 },
+      { uid: nextUid('u'), defId: 'react', star: 1 as const, items: [] as ItemId[], location: { type: 'board' as const, row: 3, col: 2 }, episodicStacks: 0 },
+    ],
+    itemBag: ['role', 'cot'] as ItemId[],
+    augments: [] as string[],
+    blueprint: selectedMode === 'campaign' ? 'react_tool_rush' : null,
+  };
 }
 
 export function useGameStore() {
@@ -107,6 +224,7 @@ export function useGameStore() {
   const [starUpToast, setStarUpToast] = useState<{ text: string; star: 2 | 3; uid: string; ts: number; id: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [codex, setCodex] = useState<CodexProgress>(() => loadCodex());
+  const [savedRun, setSavedRun] = useState<SavedRunState | null>(() => loadSavedRun());
   const [muted, setMuted] = useState(false);
   const [onboardingStep, setOnboardingStep] = useState<number>(() => {
     try {
@@ -119,6 +237,49 @@ export function useGameStore() {
   useEffect(() => {
     sfx.muted = muted;
   }, [muted]);
+
+  // Auto-save active run during PREP so players can resume 16-wave campaigns anytime
+  useEffect(() => {
+    if (phase === 'PREP' && units.length > 0) {
+      const snapshot: SavedRunState = {
+        mode,
+        wave,
+        winsSoFar,
+        playerHp,
+        gold,
+        level,
+        xp,
+        freeRolls,
+        units,
+        shop,
+        itemBag,
+        removers,
+        augments,
+        activeBlueprintId,
+      };
+      saveRunToStorage(snapshot);
+      setSavedRun(snapshot);
+    } else if (phase === 'VICTORY' || phase === 'DEFEAT') {
+      saveRunToStorage(null);
+      setSavedRun(null);
+    }
+  }, [
+    phase,
+    mode,
+    wave,
+    winsSoFar,
+    playerHp,
+    gold,
+    level,
+    xp,
+    freeRolls,
+    units,
+    shop,
+    itemBag,
+    removers,
+    augments,
+    activeBlueprintId,
+  ]);
 
   const showNotice = useCallback((msg: string) => {
     setNotice(msg);
@@ -171,66 +332,80 @@ export function useGameStore() {
   const activeTraits = useMemo(() => computeActiveTraits(units), [units]);
   const busTopology = useMemo(() => computeArchitectureBuses(units), [units]);
   const currentWaveDef = WAVES[Math.min(WAVES.length - 1, Math.max(0, wave - 1))];
+  const currentPromptEvent = PROMPT_COMMANDS[wave] ?? null;
 
   const startNewRun = useCallback(
-    (selectedMode: GameMode) => {
-      const starterUnits: BoardUnitInstance[] = [
-        {
-          uid: nextUid('u'),
-          defId: 'sensor',
-          star: 1,
-          items: [],
-          location: { type: 'board', row: 2, col: 2 },
-          episodicStacks: 0,
-        },
-        {
-          uid: nextUid('u'),
-          defId: 'react',
-          star: 1,
-          items: [],
-          location: { type: 'board', row: 3, col: 2 },
-          episodicStacks: 0,
-        },
-      ];
-
+    (selectedMode: GameMode, startAct: 1 | 2 | 3 | 4 = 1) => {
+      const starter = buildActStarter(startAct, selectedMode);
       const initialShop = rollShop({
-        wave: 1,
-        level: 3,
+        wave: starter.wave,
+        level: starter.level,
         mode: selectedMode,
-        ownedUnits: starterUnits,
+        ownedUnits: starter.units,
       });
-      // Guarantee at least one ToolReg in opening shop so Wave 1 bus wiring is immediately discoverable!
-      if (selectedMode === 'campaign' && !initialShop.some((s) => s.defId === 'toolreg')) {
+      if (startAct === 1 && selectedMode === 'campaign' && !initialShop.some((s) => s.defId === 'toolreg')) {
         initialShop[0] = { slotIndex: 0, defId: 'toolreg', purchased: false };
       }
 
       setMode(selectedMode);
-      setWave(1);
-      setWinsSoFar(0);
+      setWave(starter.wave);
+      setWinsSoFar(starter.wave - 1);
       setPlayerHp(100);
-      setGold(selectedMode === 'sandbox' ? 16 : 10);
-      setLevel(3);
+      setGold(starter.gold);
+      setLevel(starter.level);
       setXp(0);
       setFreeRolls(0);
-      setUnits(starterUnits);
+      setUnits(starter.units);
       setShop(initialShop);
-      setItemBag(['role', 'cot']);
-      setRemovers(1);
-      setAugments([]);
+      setItemBag(starter.itemBag);
+      setRemovers(startAct >= 3 ? 2 : 1);
+      setAugments(starter.augments);
       setPendingAugments([]);
       setActivePromptCommand(null);
-      setActiveBlueprintId(selectedMode === 'campaign' ? 'react_tool_rush' : null);
+      setActiveBlueprintId(starter.blueprint);
       setCombatRecording(null);
       setPreviousAttemptMetrics(null);
       setPrepSnapshot(null);
       setSelectedUnitUid(null);
 
-      updateCodex((prev) => ({ ...prev, totalRuns: prev.totalRuns + 1 }));
+      updateCodex((prev) => {
+        const mergedUnlocked = Array.from(
+          new Set([...prev.unlockedUnitIds, ...starter.units.map((u) => u.defId)]),
+        );
+        return { ...prev, unlockedUnitIds: mergedUnlocked, totalRuns: prev.totalRuns + 1 };
+      });
       setPhase('PREP');
       sfx.playStartBattle();
     },
     [updateCodex],
   );
+
+  const resumeSavedRun = useCallback(() => {
+    const saved = loadSavedRun();
+    if (!saved) return;
+    setMode(saved.mode);
+    setWave(saved.wave);
+    setWinsSoFar(saved.winsSoFar);
+    setPlayerHp(saved.playerHp);
+    setGold(saved.gold);
+    setLevel(saved.level);
+    setXp(saved.xp);
+    setFreeRolls(saved.freeRolls);
+    setUnits(saved.units);
+    setShop(saved.shop);
+    setItemBag(saved.itemBag);
+    setRemovers(saved.removers);
+    setAugments(saved.augments);
+    setPendingAugments([]);
+    setActivePromptCommand(null);
+    setActiveBlueprintId(saved.activeBlueprintId);
+    setCombatRecording(null);
+    setPreviousAttemptMetrics(null);
+    setPrepSnapshot(null);
+    setSelectedUnitUid(null);
+    setPhase('PREP');
+    sfx.playStartBattle();
+  }, []);
 
   const buyUnit = useCallback(
     (slotIndex: number) => {
@@ -316,8 +491,8 @@ export function useGameStore() {
 
   const buyXp = useCallback(() => {
     if (phase !== 'PREP') return;
-    if (level >= 7) {
-      showNotice('已达最高 7 级人口上限');
+    if (level >= MAX_LEVEL) {
+      showNotice(`已达最高 ${MAX_LEVEL} 级人口上限`);
       return;
     }
     if (gold < XP_COST) {
@@ -327,9 +502,10 @@ export function useGameStore() {
     setGold((g) => g - XP_COST);
     const needed = LEVEL_XP_CURVE[level] ?? 999;
     if (xp + XP_GAIN >= needed) {
-      setLevel((l) => Math.min(7, l + 1));
+      const nextLv = Math.min(MAX_LEVEL, level + 1);
+      setLevel(nextLv);
       setXp(xp + XP_GAIN - needed);
-      showNotice(`人口升级至 ${level + 1} 级！可上阵 ${level + 1} 枚智能体`);
+      showNotice(`人口升级至 ${nextLv} 级！可上阵 ${nextLv} 枚智能体`);
       sfx.playStarUp(2);
     } else {
       setXp((x) => x + XP_GAIN);
@@ -348,7 +524,6 @@ export function useGameStore() {
         return;
       }
 
-      // Check if target is occupied (swap!)
       const occupant = units.find((u) => {
         if (u.uid === uid) return false;
         if (target.type === 'board' && u.location.type === 'board') {
@@ -360,7 +535,6 @@ export function useGameStore() {
         return false;
       });
 
-      // Enforce population limit when moving bench -> empty board hex
       if (moving.location.type === 'bench' && target.type === 'board' && !occupant) {
         const currentBoardCount = units.filter((u) => u.location.type === 'board').length;
         if (currentBoardCount >= level) {
@@ -499,6 +673,34 @@ export function useGameStore() {
     [phase, removers, units, showNotice],
   );
 
+  const launchCombatWithPrompt = useCallback(
+    (promptOpt: PromptCommandOption | null) => {
+      setPrepSnapshot({
+        units: units.map((u) => ({ ...u, items: [...u.items] })),
+        itemBag: [...itemBag],
+        gold,
+        level,
+        xp,
+        removers,
+        activePromptCommand: promptOpt,
+      });
+
+      const rec = simulateCombat({
+        boardUnits: units,
+        wave,
+        augments,
+        promptCommand: promptOpt,
+        winsSoFar,
+        seed: wave * 7919 + (Date.now() % 997),
+      });
+      setCombatRecording(rec);
+      setPhase('COMBAT');
+      sfx.playStartBattle();
+      advanceOnboarding(3);
+    },
+    [units, itemBag, gold, level, xp, removers, wave, augments, winsSoFar, advanceOnboarding],
+  );
+
   const selectPromptCommand = useCallback(
     (opt: PromptCommandOption) => {
       setActivePromptCommand(opt);
@@ -507,35 +709,10 @@ export function useGameStore() {
           ? prev
           : { ...prev, seenPromptCommandIds: [...prev.seenPromptCommandIds, opt.id] },
       );
-      setPhase('PREP');
       sfx.playCraft();
-      // Launch battle right after choosing prompt command
-      const deployed = units.filter((u) => u.location.type === 'board');
-      if (deployed.length > 0) {
-        setPrepSnapshot({
-          units: units.map((u) => ({ ...u, items: [...u.items] })),
-          itemBag: [...itemBag],
-          gold,
-          level,
-          xp,
-          removers,
-          activePromptCommand: opt,
-        });
-        const rec = simulateCombat({
-          boardUnits: units,
-          wave,
-          augments,
-          promptCommand: opt,
-          winsSoFar,
-          seed: wave * 7919 + Date.now() % 997,
-        });
-        setCombatRecording(rec);
-        setPhase('COMBAT');
-        sfx.playStartBattle();
-        advanceOnboarding(3);
-      }
+      launchCombatWithPrompt(opt);
     },
-    [updateCodex, units, itemBag, gold, level, xp, removers, wave, augments, winsSoFar, advanceOnboarding],
+    [updateCodex, launchCombatWithPrompt],
   );
 
   const startCombat = useCallback(() => {
@@ -546,43 +723,14 @@ export function useGameStore() {
       return;
     }
 
-    setPrepSnapshot({
-      units: units.map((u) => ({ ...u, items: [...u.items] })),
-      itemBag: [...itemBag],
-      gold,
-      level,
-      xp,
-      removers,
-      activePromptCommand: null,
-    });
+    // Trigger lightweight 3-choice Prompt Card modal on the 4 Prompt Trial waves (W3, W6, W10, W14)
+    if (currentPromptEvent && !activePromptCommand) {
+      setPhase('PROMPT_CMD');
+      return;
+    }
 
-    const rec = simulateCombat({
-      boardUnits: units,
-      wave,
-      augments,
-      promptCommand: null,
-      winsSoFar,
-      seed: wave * 7919 + (Date.now() % 997),
-    });
-    setCombatRecording(rec);
-    setPhase('COMBAT');
-    sfx.playStartBattle();
-    advanceOnboarding(3);
-  }, [
-    phase,
-    units,
-    wave,
-    activePromptCommand,
-    itemBag,
-    gold,
-    level,
-    xp,
-    removers,
-    augments,
-    winsSoFar,
-    showNotice,
-    advanceOnboarding,
-  ]);
+    launchCombatWithPrompt(activePromptCommand);
+  }, [phase, units, currentPromptEvent, activePromptCommand, showNotice, launchCombatWithPrompt]);
 
   const finishCombatPlayback = useCallback(() => {
     if (!combatRecording) return;
@@ -594,10 +742,6 @@ export function useGameStore() {
     setPhase('REVIEW');
   }, [combatRecording]);
 
-  /**
-   * Zero-penalty Debug Retry: restores exact pre-battle state so the player can
-   * re-wire Architecture Buses, swap items, or pick a better Prompt Command and compare A/B metrics!
-   */
   const debugRetryWave = useCallback(() => {
     if (!prepSnapshot || !combatRecording) return;
     setPreviousAttemptMetrics(combatRecording.metrics);
@@ -607,11 +751,10 @@ export function useGameStore() {
     setLevel(prepSnapshot.level);
     setXp(prepSnapshot.xp);
     setRemovers(prepSnapshot.removers);
-    // Allow re-picking the Prompt Command if this wave has one!
     setActivePromptCommand(null);
     setCombatRecording(null);
     setPhase('PREP');
-    showNotice('已恢复战前状态（0 扣血）！重新调整站位或装备再打一次');
+    showNotice('已恢复战前状态（0 扣血）！重新调阵或换一张提示词卡再试');
   }, [prepSnapshot, combatRecording, showNotice]);
 
   const selectAugment = useCallback(
@@ -636,7 +779,7 @@ export function useGameStore() {
       } else if (augId === 'mcp_ecosystem') {
         setItemBag((b) => [...b, pickRandomBaseItem(), pickRandomBaseItem()]);
       } else if (augId === 'sft_cold_start') {
-        setLevel((l) => Math.min(7, l + 1));
+        setLevel((l) => Math.min(MAX_LEVEL, l + 1));
       }
       setPendingAugments([]);
       setPhase('PREP');
@@ -659,7 +802,7 @@ export function useGameStore() {
 
     let nextHp = playerHp;
     if (!won) {
-      const dmg = 18 + wave * 2;
+      const dmg = Math.min(28, 12 + Math.floor(wave * 1.1));
       nextHp = Math.max(0, playerHp - dmg);
       setPlayerHp(nextHp);
       if (nextHp <= 0) {
@@ -677,24 +820,21 @@ export function useGameStore() {
     const nextWins = won ? winsSoFar + 1 : winsSoFar;
     setWinsSoFar(nextWins);
 
-    // Rewards: base wave gold + interest + token budget bonus
     const interest = computeInterest(gold, augments.includes('token_budget_ctrl') ? 2 : 0);
     const waveReward = currentWaveDef.rewardGold + (augments.includes('token_budget_ctrl') ? 3 : 0);
     const nextGold = gold + waveReward + interest;
     setGold(nextGold);
 
-    // Passive +2 XP per round
     let nextLevel = level;
     let nextXp = xp + 2;
     const needed = LEVEL_XP_CURVE[nextLevel] ?? 999;
-    if (nextLevel < 7 && nextXp >= needed) {
+    if (nextLevel < MAX_LEVEL && nextXp >= needed) {
       nextLevel += 1;
       nextXp -= needed;
     }
     setLevel(nextLevel);
     setXp(nextXp);
 
-    // Episodic Memory permanent stack growth on win
     let nextUnits = units;
     if (won) {
       nextUnits = units.map((u) =>
@@ -703,7 +843,6 @@ export function useGameStore() {
       setUnits(nextUnits);
     }
 
-    // Item drops + periodic free remover every 2 cleared waves
     const dropCount = currentWaveDef.dropItems + (won && augments.includes('gaia_benchmark') ? 1 : 0);
     if (dropCount > 0) {
       const drops: ItemId[] = Array.from({ length: dropCount }, () => pickRandomBaseItem());
@@ -722,7 +861,6 @@ export function useGameStore() {
     setPreviousAttemptMetrics(null);
     setCombatRecording(null);
 
-    // Roll fresh shop for next wave
     setShop(
       rollShop({
         wave: nextWave,
@@ -733,8 +871,7 @@ export function useGameStore() {
       }),
     );
 
-    // Trigger Augment 3-choice before Wave 3, 5, 8!
-    if (won && (nextWave === 3 || nextWave === 5 || nextWave === 8)) {
+    if (won && AUGMENT_TRIGGER_WAVES.has(nextWave)) {
       const pool = AUGMENTS.filter((a) => !augments.includes(a.id));
       const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
       if (shuffled.length === 3) {
@@ -780,6 +917,7 @@ export function useGameStore() {
     augments,
     pendingAugments,
     activePromptCommand,
+    currentPromptEvent,
     activeBlueprintId,
     setActiveBlueprintId,
     combatRecording,
@@ -789,6 +927,7 @@ export function useGameStore() {
     starUpToast,
     notice,
     codex,
+    savedRun,
     muted,
     setMuted,
     onboardingStep,
@@ -797,6 +936,7 @@ export function useGameStore() {
     busTopology,
     currentWaveDef,
     startNewRun,
+    resumeSavedRun,
     buyUnit,
     rerollShop,
     buyXp,

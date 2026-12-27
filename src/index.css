@@ -14,7 +14,8 @@
 
 body {
   font-family: "Inter", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
-  background: radial-gradient(circle at 50% 0%, #111c38 0%, #070b16 62%);
+  background: linear-gradient(180deg, #d8f0ff 0%, #ecf6ff 50%, #faf1df 100%);
+  color: #0f172a;
   min-height: 100vh;
   overflow-x: hidden;
 }
@@ -29,14 +30,14 @@ code, pre, .font-mono {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(241, 245, 249, 0.8);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(56, 189, 248, 0.25);
+  background: rgba(217, 119, 6, 0.3);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(56, 189, 248, 0.45);
+  background: rgba(217, 119, 6, 0.5);
 }
 
 @keyframes pulse-gold {

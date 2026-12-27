@@ -4,15 +4,18 @@ const ASSET_BASE = import.meta.env.BASE_URL;
 
 export const ARENA_BG_URL = `${ASSET_BASE}assets/arena-bg.jpg`;
 
-// All 15 player heroes map 1:1 to their defId
+// All 18 player heroes map 1:1 to their defId
 export const HERO_SPRITE_IDS = [
   'sensor',
+  'symbolic',
   'prompter',
   'toolreg',
   'workmem',
   'react',
   'plansolve',
   'reflection',
+  'lowcode',
+  'langgraph',
   'rag',
   'gssc',
   'mcp',
@@ -23,35 +26,66 @@ export const HERO_SPRITE_IDS = [
   'architect',
 ] as const;
 
-// Map every wave enemy spec ID to its archetype monster/boss sprite
+// Map every wave enemy spec ID across all 16 waves to its 3D monster/boss figurine
 export const ENEMY_SPRITE_MAP: Record<string, string> = {
+  // Act I (W1–W4)
   w1_e1: 'slime',
   w1_e2: 'slime',
-  w2_e1: 'phantom',
-  w2_e2: 'phantom',
-  w2_e3: 'slime',
-  w3_e1: 'golem',
-  w3_e2: 'golem',
-  w3_e3: 'phantom',
-  w4_e1: 'worm',
-  w4_e2: 'worm',
-  w4_e3: 'phantom',
-  w5_e1: 'fortress',
+  w2_e1: 'golem',
+  w2_e2: 'slime',
+  w3_e1: 'phantom',
+  w3_e2: 'phantom',
+  w3_e3: 'slime',
+  w4_e1: 'golem',
+  w4_e2: 'phantom',
+  w4_e3: 'golem',
+  // Act II (W5–W8)
+  w5_e1: 'rogue_bot',
   w5_e2: 'golem',
   w5_e3: 'rogue_bot',
-  w5_e4: 'phantom',
-  w6_boss: 'boss_travel',
-  w6_e2: 'rogue_bot',
-  w6_e3: 'fortress',
-  w6_e4: 'worm',
-  w7_boss: 'boss_spider',
-  w7_e2: 'fortress',
-  w7_e3: 'worm',
-  w7_e4: 'phantom',
-  w8_boss: 'boss_cybertown',
+  w6_e1: 'rogue_bot',
+  w6_e2: 'phantom',
+  w6_e3: 'golem',
+  w7_e1: 'fortress',
+  w7_e2: 'rogue_bot',
+  w7_e3: 'phantom',
+  w8_e1: 'fortress',
   w8_e2: 'golem',
   w8_e3: 'worm',
-  w8_e4: 'rogue_bot',
+  w8_e4: 'phantom',
+  // Act III (W9–W12)
+  w9_e1: 'worm',
+  w9_e2: 'worm',
+  w9_e3: 'phantom',
+  w10_e1: 'fortress',
+  w10_e2: 'rogue_bot',
+  w10_e3: 'worm',
+  w10_e4: 'phantom',
+  w11_e1: 'fortress',
+  w11_e2: 'rogue_bot',
+  w11_e3: 'golem',
+  w11_e4: 'phantom',
+  w12_e1: 'fortress',
+  w12_e2: 'rogue_bot',
+  w12_e3: 'worm',
+  w12_e4: 'phantom',
+  // Act IV (W13–W16)
+  w13_boss: 'boss_travel',
+  w13_e2: 'rogue_bot',
+  w13_e3: 'fortress',
+  w13_e4: 'worm',
+  w14_boss: 'boss_spider',
+  w14_e2: 'fortress',
+  w14_e3: 'worm',
+  w14_e4: 'phantom',
+  w15_boss: 'boss_cybertown',
+  w15_e2: 'rogue_bot',
+  w15_e3: 'worm',
+  w15_e4: 'phantom',
+  w16_boss: 'boss_singularity',
+  w16_e2: 'fortress',
+  w16_e3: 'worm',
+  w16_e4: 'rogue_bot',
 };
 
 export const ENEMY_SPRITE_KEYS = [
@@ -60,10 +94,11 @@ export const ENEMY_SPRITE_KEYS = [
   'golem',
   'worm',
   'fortress',
+  'rogue_bot',
   'boss_travel',
   'boss_spider',
-  'rogue_bot',
   'boss_cybertown',
+  'boss_singularity',
 ] as const;
 
 export function getUnitSpriteUrl(defId: string, team: 'player' | 'enemy' = 'player'): string {

@@ -20,22 +20,22 @@ const BUS_META: Record<
 > = {
   tool_bus: {
     label: '工具总线',
-    badge: 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200',
+    badge: 'bg-cyan-50 border-cyan-300 text-cyan-800',
     tip: '相邻激活：100% 穿透幻觉盾 +15% 破甲',
   },
   gssc_pipe: {
     label: 'GSSC 管道',
-    badge: 'bg-amber-500/20 border-amber-400/50 text-amber-200',
+    badge: 'bg-amber-50 border-amber-300 text-amber-800',
     tip: '相邻激活：噪音减半 +18% 攻速',
   },
   reflect_arc: {
     label: '反思弧',
-    badge: 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200',
+    badge: 'bg-emerald-50 border-emerald-300 text-emerald-800',
     tip: '相邻激活：幻觉偏斜当场弹反 150% 暴击',
   },
   a2a_mesh: {
     label: 'A2A 护网',
-    badge: 'bg-violet-500/20 border-violet-400/50 text-violet-200',
+    badge: 'bg-violet-50 border-violet-300 text-violet-800',
     tip: '相邻激活：共享护盾 + 免疫提示注入',
   },
 };
@@ -54,15 +54,14 @@ export const TraitSidebar: React.FC<TraitSidebarProps> = ({
     return acc;
   }, {});
 
-  // Show active or partially active traits first, keep UI ultra-clean like TFT
   const visibleTraits = activeTraits.filter((t) => t.count > 0);
 
   return (
     <aside className="w-full lg:w-[168px] shrink-0 flex flex-row lg:flex-col gap-2 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0">
-      {/* Compact TFT Trait Pills */}
+      {/* Compact Sunlit TFT Trait Pills */}
       <div className="flex lg:flex-col gap-1.5 shrink-0">
         {visibleTraits.length === 0 ? (
-          <div className="px-2.5 py-2 rounded-xl bg-slate-950/75 border border-slate-800/80 text-[11px] text-slate-400">
+          <div className="px-2.5 py-2 rounded-xl bg-white/80 border border-amber-200 text-[11px] text-slate-500 shadow-sm">
             上阵棋子激活羁绊
           </div>
         ) : (
@@ -78,32 +77,29 @@ export const TraitSidebar: React.FC<TraitSidebarProps> = ({
               <div
                 key={st.id}
                 title={tooltip}
-                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border backdrop-blur-md transition cursor-help min-w-[138px] lg:min-w-0 ${
+                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border backdrop-blur-md transition cursor-help min-w-[138px] lg:min-w-0 shadow-sm ${
                   isActive
-                    ? 'bg-slate-900/92 border-amber-400/60 shadow-md shadow-amber-500/10'
-                    : 'bg-slate-950/75 border-slate-800/90 opacity-85'
+                    ? 'bg-gradient-to-r from-amber-50 to-white border-amber-400 shadow-amber-300/25'
+                    : 'bg-white/78 border-slate-200 opacity-90'
                 }`}
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span
                     className={`w-6 h-6 rounded-lg flex items-center justify-center text-sm shrink-0 ${
-                      isActive ? 'bg-amber-400/20' : 'bg-slate-800/80'
+                      isActive ? 'bg-amber-100' : 'bg-slate-100'
                     }`}
                   >
                     {def.icon}
                   </span>
-                  <span
-                    className="text-xs font-bold truncate"
-                    style={{ color: isActive ? def.color : '#cbd5e1' }}
-                  >
+                  <span className={`text-xs font-extrabold truncate ${isActive ? 'text-slate-900' : 'text-slate-600'}`}>
                     {def.name}
                   </span>
                 </div>
                 <span
                   className={`text-[11px] font-mono px-1.5 py-0.5 rounded-md shrink-0 ${
                     isActive
-                      ? 'bg-amber-400/20 text-amber-200 font-bold'
-                      : 'bg-slate-800 text-slate-400'
+                      ? 'bg-amber-400 text-white font-extrabold'
+                      : 'bg-slate-100 text-slate-500 font-semibold'
                   }`}
                 >
                   {st.count}/{tierText}
@@ -123,7 +119,7 @@ export const TraitSidebar: React.FC<TraitSidebarProps> = ({
               <div
                 key={type}
                 title={meta.tip}
-                className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center justify-between gap-1.5 cursor-help backdrop-blur-md ${meta.badge}`}
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center justify-between gap-1.5 cursor-help shadow-sm ${meta.badge}`}
               >
                 <span className="flex items-center gap-1 truncate">
                   <Cpu className="w-3 h-3 shrink-0" />
@@ -146,9 +142,9 @@ export const TraitSidebar: React.FC<TraitSidebarProps> = ({
               <div
                 key={id}
                 title={`海克斯 · ${aug.name}\n${aug.summary}\n${aug.plainExplain}`}
-                className="px-2 py-1 rounded-lg bg-violet-500/20 border border-violet-400/45 text-[11px] text-violet-100 font-medium flex items-center gap-1 cursor-help"
+                className="px-2 py-1 rounded-lg bg-violet-50 border border-violet-300 text-[11px] text-violet-800 font-bold flex items-center gap-1 cursor-help shadow-sm"
               >
-                <Sparkles className="w-3 h-3 text-violet-300 shrink-0" />
+                <Sparkles className="w-3 h-3 text-violet-500 shrink-0" />
                 <span className="truncate max-w-[110px]">{aug.name}</span>
               </div>
             );
@@ -160,14 +156,14 @@ export const TraitSidebar: React.FC<TraitSidebarProps> = ({
       <div className="relative shrink-0">
         <button
           onClick={() => setBpOpen((o) => !o)}
-          className={`w-full px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-1.5 transition cursor-pointer ${
+          className={`w-full px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-1.5 transition cursor-pointer shadow-sm ${
             activeBlueprintId
-              ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
-              : 'bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-700'
+              ? 'bg-sky-50 border-sky-300 text-sky-800'
+              : 'bg-white/85 border-slate-200 text-slate-600 hover:border-amber-300'
           }`}
         >
           <span className="flex items-center gap-1.5 truncate">
-            <Compass className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <Compass className="w-3.5 h-3.5 text-amber-500 shrink-0" />
             {activeBlueprintId
               ? BLUEPRINTS.find((b) => b.id === activeBlueprintId)?.name.slice(0, 6)
               : '阵容指引'}
@@ -176,7 +172,7 @@ export const TraitSidebar: React.FC<TraitSidebarProps> = ({
         </button>
 
         {bpOpen && (
-          <div className="mt-1.5 p-1.5 rounded-xl bg-slate-950/95 border border-slate-700 shadow-2xl space-y-1 z-30">
+          <div className="mt-1.5 p-1.5 rounded-xl bg-white border border-amber-200 shadow-xl space-y-1 z-30">
             {BLUEPRINTS.map((bp) => {
               const active = bp.id === activeBlueprintId;
               return (
@@ -189,8 +185,8 @@ export const TraitSidebar: React.FC<TraitSidebarProps> = ({
                   title={bp.keyBusTip}
                   className={`w-full text-left px-2 py-1.5 rounded-lg text-[11px] transition cursor-pointer ${
                     active
-                      ? 'bg-amber-500/25 text-amber-200 font-bold'
-                      : 'text-slate-300 hover:bg-slate-800'
+                      ? 'bg-amber-100 text-amber-900 font-extrabold'
+                      : 'text-slate-700 hover:bg-slate-100'
                   }`}
                 >
                   {bp.name}
@@ -203,7 +199,7 @@ export const TraitSidebar: React.FC<TraitSidebarProps> = ({
                   onSelectBlueprint(null);
                   setBpOpen(false);
                 }}
-                className="w-full text-center py-1 text-[10px] text-slate-400 hover:text-slate-200 cursor-pointer"
+                className="w-full text-center py-1 text-[10px] text-slate-500 hover:text-slate-800 cursor-pointer"
               >
                 关闭站位提示
               </button>

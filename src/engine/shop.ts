@@ -7,14 +7,16 @@ export const SHOP_SIZE = 5;
 export const ROLL_COST = 2;
 export const XP_COST = 4;
 export const XP_GAIN = 4;
+export const MAX_LEVEL = 8;
 
-// Level -> XP required to reach NEXT level (max level 7)
+// Level -> XP required to reach NEXT level (max level 8 for 16-wave campaign)
 export const LEVEL_XP_CURVE: Record<number, number> = {
   3: 4,
   4: 8,
   5: 12,
   6: 16,
-  7: 999,
+  7: 20,
+  8: 999,
 };
 
 // Shop cost odds [cost1, cost2, cost3, cost4] by player level
@@ -24,6 +26,7 @@ export const LEVEL_SHOP_ODDS: Record<number, [number, number, number, number]> =
   5: [0.35, 0.35, 0.25, 0.05],
   6: [0.22, 0.33, 0.3, 0.15],
   7: [0.14, 0.26, 0.35, 0.25],
+  8: [0.1, 0.22, 0.36, 0.32],
 };
 
 export function createMulberry32(seed: number): () => number {
@@ -39,7 +42,7 @@ export function createMulberry32(seed: number): () => number {
 
 /**
  * Generates 5 shop cards respecting wave-progressive unlocking (in campaign mode),
- * level odds, and +15% soft-pity pair weighting so short 8-round runs feel rewarding.
+ * level odds, and soft-pity pair weighting so runs feel rewarding across 16 waves.
  */
 export function rollShop(params: {
   wave: number;
@@ -52,7 +55,7 @@ export function rollShop(params: {
   const { wave, level, mode, ownedUnits, hasFewShotAugment = false, rng = Math.random } = params;
 
   const unlocked = UNIT_LIST.filter((u) => mode === 'sandbox' || u.unlockWave <= wave);
-  const baseOdds = [...(LEVEL_SHOP_ODDS[Math.min(7, Math.max(3, level))] ?? LEVEL_SHOP_ODDS[3])] as [
+  const baseOdds = [...(LEVEL_SHOP_ODDS[Math.min(MAX_LEVEL, Math.max(3, level))] ?? LEVEL_SHOP_ODDS[3])] as [
     number,
     number,
     number,
@@ -60,12 +63,12 @@ export function rollShop(params: {
   ];
 
   if (hasFewShotAugment) {
-    baseOdds[0] = Math.max(0.1, baseOdds[0] - 0.1);
+    baseOdds[0] = Math.max(0.08, baseOdds[0] - 0.1);
     baseOdds[2] += 0.06;
     baseOdds[3] += 0.04;
   }
 
-  // Count owned copies and traits for +15% soft-pity pair weighting
+  // Count owned copies and traits for soft-pity pair weighting
   const ownedCount: Record<string, number> = {};
   const ownedTraits = new Set<string>();
   for (const u of ownedUnits) {
@@ -79,7 +82,6 @@ export function rollShop(params: {
   const slots: ShopSlot[] = [];
 
   for (let i = 0; i < SHOP_SIZE; i++) {
-    // Filter cost tiers that actually have unlocked units
     const availableCosts = [1, 2, 3, 4].filter((c) => unlocked.some((u) => u.cost === c));
     const weightedCosts = availableCosts.map((c) => ({ cost: c, weight: Math.max(0.05, baseOdds[c - 1]) }));
     const totalCostW = weightedCosts.reduce((s, x) => s + x.weight, 0);
@@ -98,7 +100,7 @@ export function rollShop(params: {
     const weightedCandidates = candidates.map((u) => {
       let weight = 1;
       const copies = ownedCount[u.id] ?? 0;
-      if (copies >= 2) weight += 0.45; // strong pair completion nudge
+      if (copies >= 2) weight += 0.45;
       else if (copies === 1) weight += 0.2;
       if (u.traits.some((t) => ownedTraits.has(t))) weight += 0.12;
       return { unit: u, weight };
@@ -139,11 +141,6 @@ export interface StarUpResult {
   starUpEvents: { defId: string; newStar: 2 | 3; targetUid: string }[];
 }
 
-/**
- * Recursively resolves all 3-of-a-kind merges (1★ -> 2★ -> 3★).
- * Always preserves the board unit (if any) as the merge target, and merges/inherits all items
- * without ever losing an item (excess items beyond 3 return safely to item bag).
- */
 export function resolveStarUps(units: BoardUnitInstance[]): StarUpResult {
   let current = units.map((u) => ({ ...u, items: [...u.items] }));
   const overflowItems: ItemId[] = [];
@@ -153,7 +150,6 @@ export function resolveStarUps(units: BoardUnitInstance[]): StarUpResult {
   while (merged) {
     merged = false;
 
-    // Group by defId + star (only star 1 and 2 can merge)
     const groups = new Map<string, BoardUnitInstance[]>();
     for (const u of current) {
       if (u.star >= 3) continue;
@@ -165,7 +161,6 @@ export function resolveStarUps(units: BoardUnitInstance[]): StarUpResult {
 
     for (const group of groups.values()) {
       if (group.length >= 3) {
-        // Prefer keeping a unit already deployed on the board
         group.sort((a, b) => {
           if (a.location.type === 'board' && b.location.type !== 'board') return -1;
           if (b.location.type === 'board' && a.location.type !== 'board') return 1;
@@ -175,7 +170,6 @@ export function resolveStarUps(units: BoardUnitInstance[]): StarUpResult {
         const [keeper, sac1, sac2] = group;
         const newStar = (keeper.star + 1) as 2 | 3;
 
-        // Merge items safely (combining base items if possible, overflowing >3 to bag)
         let mergedItems: ItemId[] = [...keeper.items];
         const inherited = [...sac1.items, ...sac2.items];
         for (const item of inherited) {
@@ -208,9 +202,6 @@ export function resolveStarUps(units: BoardUnitInstance[]): StarUpResult {
   return { units: current, overflowItems, starUpEvents };
 }
 
-/**
- * Checks if buying `defId` would complete a 2★ or 3★ even when the bench is full!
- */
 export function canPurchaseUnit(
   defId: string,
   ownedUnits: BoardUnitInstance[],
