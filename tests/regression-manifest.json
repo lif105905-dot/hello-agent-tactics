@@ -1,7 +1,7 @@
 {
   "description": "Append-only locked regression baseline for Hello-Agent Tactics. Never delete, weaken, rename away, or skip listed tests.",
   "maxImageBytes": 1258291,
-  "minTestCount": 22,
+  "minTestCount": 23,
   "requiredTests": [
     "Hex Grid & Pathfinding computes exact odd-r hex distance and adjacency",
     "Hex Grid & Pathfinding finds BFS detour around occupied hexes",
@@ -24,6 +24,7 @@
     "Historical Optimization Regression Suite M3: preserves Boss waves and diagnoses every architectural failure category",
     "Historical Optimization Regression Suite M4: keeps distinct trait colors, rgba conversion, and complete unique glossary entries",
     "Historical Optimization Regression Suite M5: switches dual-phase BGM modes and mute state safely without Web Audio crashes",
-    "Historical Optimization Regression Suite M6: retries DOM sprite errors and resets retry state when React reuses img elements"
+    "Historical Optimization Regression Suite M6: retries DOM sprite errors and resets retry state when React reuses img elements",
+    "Historical Optimization Regression Suite M7: resolves inline base64 sprites in offline single-file mode without mutating data URIs"
   ]
 }

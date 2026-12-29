@@ -3,7 +3,7 @@ import { sfx } from '../../audio/sfx';
 import { ACT_DEFINITIONS, BLUEPRINTS, CHAPTER_INDEX, getActForWave } from '../../data/blueprints';
 import { GLOSSARY_CATEGORY_META, GLOSSARY_ENTRIES } from '../../data/glossary';
 import { PROMPT_COMMANDS } from '../../data/promptCommands';
-import { retryImageElement } from '../../data/sprites';
+import { getUnitSpriteUrl, retryImageElement } from '../../data/sprites';
 import { hexToRgba, ORIGIN_TRAITS, ROLE_TRAITS, TRAIT_LIST } from '../../data/traits';
 import { UNITS } from '../../data/units';
 import { WAVES } from '../../data/waves';
@@ -220,6 +220,34 @@ describe('Historical Optimization Regression Suite', () => {
     } finally {
       vi.stubGlobal('window', origWindow);
       vi.useRealTimers();
+    }
+  });
+
+  it('M7: resolves inline base64 sprites in offline single-file mode without mutating data URIs', () => {
+    const g = globalThis as unknown as { __OFFLINE_ASSETS__?: Record<string, string> };
+    const prev = g.__OFFLINE_ASSETS__;
+    try {
+      const sampleDataUri = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+      g.__OFFLINE_ASSETS__ = {
+        'assets/sprites/react.webp': sampleDataUri,
+        'assets/sprites/phantom.webp': sampleDataUri,
+      };
+      expect(getUnitSpriteUrl('react', 'player')).toBe(sampleDataUri);
+      expect(getUnitSpriteUrl('w3_e1', 'enemy')).toBe(sampleDataUri);
+
+      const fakeObj = {
+        dataset: {} as Record<string, string>,
+        src: sampleDataUri,
+        getAttribute(name: string) {
+          return name === 'src' ? fakeObj.src : null;
+        },
+      };
+      retryImageElement(fakeObj as unknown as HTMLImageElement, 2);
+      expect(fakeObj.dataset.retryCount).toBeUndefined();
+      expect(fakeObj.src).toBe(sampleDataUri);
+    } finally {
+      if (prev === undefined) delete g.__OFFLINE_ASSETS__;
+      else g.__OFFLINE_ASSETS__ = prev;
     }
   });
 });

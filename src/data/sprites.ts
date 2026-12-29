@@ -2,7 +2,18 @@
 
 const ASSET_BASE = import.meta.env.BASE_URL;
 
-export const ARENA_BG_URL = `${ASSET_BASE}assets/arena-bg.webp`;
+type OfflineAssetGlobal = { __OFFLINE_ASSETS__?: Record<string, string> };
+
+function resolveAssetUrl(relPath: string): string {
+  const map =
+    typeof globalThis !== 'undefined'
+      ? (globalThis as unknown as OfflineAssetGlobal).__OFFLINE_ASSETS__
+      : undefined;
+  if (map && map[relPath]) return map[relPath];
+  return `${ASSET_BASE}${relPath}`;
+}
+
+export const ARENA_BG_URL = resolveAssetUrl('assets/arena-bg.webp');
 
 // All 18 player heroes map 1:1 to their defId
 export const HERO_SPRITE_IDS = [
@@ -104,12 +115,12 @@ export const ENEMY_SPRITE_KEYS = [
 export function getUnitSpriteUrl(defId: string, team: 'player' | 'enemy' = 'player'): string {
   if (team === 'enemy') {
     const key = ENEMY_SPRITE_MAP[defId] ?? 'slime';
-    return `${ASSET_BASE}assets/sprites/${key}.webp`;
+    return resolveAssetUrl(`assets/sprites/${key}.webp`);
   }
   if (defId === 'a2a_drone') {
-    return `${ASSET_BASE}assets/sprites/a2a.webp`;
+    return resolveAssetUrl('assets/sprites/a2a.webp');
   }
-  return `${ASSET_BASE}assets/sprites/${defId}.webp`;
+  return resolveAssetUrl(`assets/sprites/${defId}.webp`);
 }
 
 interface CacheEntry {
@@ -123,7 +134,7 @@ const MAX_RETRIES = 4;
 const imageCache = new Map<string, CacheEntry>();
 
 function buildRetryUrl(baseUrl: string, attempt: number): string {
-  if (attempt <= 0) return baseUrl;
+  if (attempt <= 0 || baseUrl.startsWith('data:')) return baseUrl;
   const sep = baseUrl.includes('?') ? '&' : '?';
   return `${baseUrl}${sep}r=${attempt}`;
 }
@@ -170,7 +181,7 @@ export function getCachedImage(url: string): HTMLImageElement | null {
 
 export function retryImageElement(img: HTMLImageElement, maxRetries = 3): void {
   const rawSrc = img.getAttribute('src') ?? '';
-  if (!rawSrc) return;
+  if (!rawSrc || rawSrc.startsWith('data:')) return;
   const baseUrl = rawSrc.replace(/([?&])r=\d+(&?)/, (_, p1: string, p2: string) =>
     p2 ? p1 : '',
   );
@@ -212,16 +223,16 @@ async function preloadBatch(urls: string[], concurrency: number): Promise<void> 
   await Promise.all(workers);
 }
 
-const PRIORITY_SPRITE_URLS = [
-  ARENA_BG_URL,
-  `${ASSET_BASE}assets/sprites/sensor.webp`,
-  `${ASSET_BASE}assets/sprites/react.webp`,
-  `${ASSET_BASE}assets/sprites/prompter.webp`,
-  `${ASSET_BASE}assets/sprites/toolreg.webp`,
-  `${ASSET_BASE}assets/sprites/slime.webp`,
-  `${ASSET_BASE}assets/sprites/lowcode.webp`,
-  `${ASSET_BASE}assets/sprites/grpo.webp`,
-  `${ASSET_BASE}assets/sprites/architect.webp`,
+const PRIORITY_SPRITE_PATHS = [
+  'assets/arena-bg.webp',
+  'assets/sprites/sensor.webp',
+  'assets/sprites/react.webp',
+  'assets/sprites/prompter.webp',
+  'assets/sprites/toolreg.webp',
+  'assets/sprites/slime.webp',
+  'assets/sprites/lowcode.webp',
+  'assets/sprites/grpo.webp',
+  'assets/sprites/architect.webp',
 ];
 
 let preloadStarted = false;
@@ -230,19 +241,20 @@ export function preloadAllSprites(): void {
   if (preloadStarted) return;
   preloadStarted = true;
 
-  const prioritySet = new Set(PRIORITY_SPRITE_URLS);
+  const priorityUrls = PRIORITY_SPRITE_PATHS.map((p) => resolveAssetUrl(p));
+  const prioritySet = new Set(PRIORITY_SPRITE_PATHS);
   const restUrls: string[] = [];
   for (const id of HERO_SPRITE_IDS) {
-    const url = `${ASSET_BASE}assets/sprites/${id}.webp`;
-    if (!prioritySet.has(url)) restUrls.push(url);
+    const rel = `assets/sprites/${id}.webp`;
+    if (!prioritySet.has(rel)) restUrls.push(resolveAssetUrl(rel));
   }
   for (const id of ENEMY_SPRITE_KEYS) {
-    const url = `${ASSET_BASE}assets/sprites/${id}.webp`;
-    if (!prioritySet.has(url)) restUrls.push(url);
+    const rel = `assets/sprites/${id}.webp`;
+    if (!prioritySet.has(rel)) restUrls.push(resolveAssetUrl(rel));
   }
 
   // Prioritize arena background and early-game sprites before trickle-loading later waves
-  void preloadBatch(PRIORITY_SPRITE_URLS, 4).then(() => preloadBatch(restUrls, 3));
+  void preloadBatch(priorityUrls, 4).then(() => preloadBatch(restUrls, 3));
 }
 
 export function resetSpriteCacheForTests(): void {
