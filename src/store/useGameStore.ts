@@ -39,6 +39,7 @@ import {
 const CODEX_STORAGE_KEY = 'hello_agent_tactics_codex_v2';
 const ONBOARDING_STORAGE_KEY = 'hello_agent_tactics_onboarding_v1';
 const RUN_STORAGE_KEY = 'hello_agent_tactics_run_v2';
+const BGM_MUTED_STORAGE_KEY = 'hello_agent_tactics_bgm_muted_v1';
 
 const AUGMENT_TRIGGER_WAVES = new Set([4, 8, 12, 15]);
 
@@ -226,6 +227,13 @@ export function useGameStore() {
   const [codex, setCodex] = useState<CodexProgress>(() => loadCodex());
   const [savedRun, setSavedRun] = useState<SavedRunState | null>(() => loadSavedRun());
   const [muted, setMuted] = useState(false);
+  const [bgmMuted, setBgmMuted] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(BGM_MUTED_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [onboardingStep, setOnboardingStep] = useState<number>(() => {
     try {
       return localStorage.getItem(ONBOARDING_STORAGE_KEY) === 'done' ? 3 : 0;
@@ -237,6 +245,19 @@ export function useGameStore() {
   useEffect(() => {
     sfx.muted = muted;
   }, [muted]);
+
+  useEffect(() => {
+    sfx.setBgmMuted(bgmMuted);
+    try {
+      localStorage.setItem(BGM_MUTED_STORAGE_KEY, bgmMuted ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [bgmMuted]);
+
+  useEffect(() => {
+    sfx.setBgmMode(phase === 'COMBAT' ? 'combat' : 'calm');
+  }, [phase]);
 
   // Auto-save active run during PREP so players can resume 16-wave campaigns anytime
   useEffect(() => {
@@ -951,6 +972,8 @@ export function useGameStore() {
     savedRun,
     muted,
     setMuted,
+    bgmMuted,
+    setBgmMuted,
     onboardingStep,
     advanceOnboarding,
     activeTraits,

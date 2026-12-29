@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { GLOSSARY_ENTRIES } from '../../data/glossary';
+import { ALL_ITEMS, ITEMS } from '../../data/items';
 import { assembleUnitPrompt } from '../../data/promptAssembler';
 import { PROMPT_COMMANDS } from '../../data/promptCommands';
-import { getPrimaryOriginTrait, ORIGIN_TRAITS } from '../../data/traits';
+import { getPrimaryOriginTrait, ORIGIN_TRAITS, TRAITS } from '../../data/traits';
 import { UNIT_LIST, UNITS } from '../../data/units';
 import { WAVES } from '../../data/waves';
 import { BoardUnitInstance, ItemId } from '../../types/game';
@@ -118,6 +119,24 @@ describe('16-Wave Campaign, 18-Hero Roster & Shop Scaling', () => {
     expect(new Set(ORIGIN_TRAITS.map((t) => t.color)).size).toBe(ORIGIN_TRAITS.length);
     expect(getPrimaryOriginTrait(UNITS.react.traits).id).toBe('paradigm');
     expect(GLOSSARY_ENTRIES.length).toBeGreaterThanOrEqual(30);
+
+    // Consolidated trait structure: standard heroes have 1 Origin + 1 Role; Architect has 2 Origins + 1 Role
+    for (const u of UNIT_LIST) {
+      const origins = u.traits.filter((t) => TRAITS[t].category === 'origin');
+      const roles = u.traits.filter((t) => TRAITS[t].category === 'role');
+      expect(roles.length).toBe(1);
+      expect(origins.length).toBe(u.id === 'architect' ? 2 : 1);
+    }
+
+    // Every plugin item carries valid recommended heroes & role guidance
+    for (const item of ALL_ITEMS) {
+      expect(item.bestForRole.length).toBeGreaterThan(0);
+      expect(item.recommendedUnitIds.length).toBeGreaterThanOrEqual(2);
+      for (const uid of item.recommendedUnitIds) {
+        expect(UNITS[uid]).toBeDefined();
+      }
+    }
+    expect(ITEMS.react_template.recommendedUnitIds).toContain('react');
   });
 
   it('resolves 3-of-a-kind star-up keeping board unit and inheriting items safely', () => {

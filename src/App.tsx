@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookMarked, BookOpen, Play, RotateCw, ShieldCheck, Sparkles, Trophy } from 'lucide-react';
+import { BookMarked, BookOpen, Music, Play, RotateCw, ShieldCheck, Sparkles, Trophy } from 'lucide-react';
+import { sfx } from './audio/sfx';
 import { AugmentModal } from './components/AugmentModal';
 import { BenchAndShop } from './components/BenchAndShop';
 import { CodexDrawer, CodexTab } from './components/CodexDrawer';
@@ -54,6 +55,17 @@ export default function App() {
 
   useEffect(() => {
     preloadAllSprites();
+    const unlockAudio = () => {
+      sfx.unlock();
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
+    window.addEventListener('pointerdown', unlockAudio);
+    window.addEventListener('keydown', unlockAudio);
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
   }, []);
 
   useEffect(() => {
@@ -110,6 +122,8 @@ export default function App() {
   );
 
   const activeEquipBagIdx = draggingBagIndex ?? selectedBagIndex;
+  const activeEquipItemId =
+    activeEquipBagIdx !== null ? g.itemBag[activeEquipBagIdx] ?? null : null;
 
   const benchMap = useMemo(() => {
     const m = new Map<number, BoardUnitInstance>();
@@ -132,6 +146,22 @@ export default function App() {
           className="absolute inset-0 w-full h-full object-cover opacity-55 scale-105 pointer-events-none select-none"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-sky-200/45 via-white/55 to-amber-100/80 backdrop-blur-[1.5px] pointer-events-none" />
+
+        <button
+          onClick={() => {
+            sfx.unlock();
+            g.setBgmMuted((m) => !m);
+          }}
+          className={`fixed top-4 right-4 z-30 px-3 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer transition ${
+            g.bgmMuted
+              ? 'bg-white/80 border-slate-300 text-slate-500'
+              : 'bg-amber-50/95 border-amber-300 text-amber-800'
+          }`}
+          title={g.bgmMuted ? '开启背景音乐' : '关闭背景音乐'}
+        >
+          <Music className="w-3.5 h-3.5" />
+          {g.bgmMuted ? '音乐关' : '音乐开'}
+        </button>
 
         <div className="relative z-10 max-w-3xl w-full flex flex-col items-center text-center space-y-5">
           {/* 3D Miniature Figurine Hero Lineup */}
@@ -290,10 +320,15 @@ export default function App() {
         speed={speed}
         paused={paused}
         muted={g.muted}
+        bgmMuted={g.bgmMuted}
         hasTokenBudget={g.augments.includes('token_budget_ctrl')}
         onToggleSpeed={() => setSpeed((s) => (s === 1 ? 2 : s === 2 ? 0.5 : 1))}
         onTogglePause={() => setPaused((p) => !p)}
         onToggleMute={() => g.setMuted((m) => !m)}
+        onToggleBgm={() => {
+          sfx.unlock();
+          g.setBgmMuted((m) => !m);
+        }}
         onOpenCodex={() => openCodexTab('units')}
         onOpenGlossary={() => openCodexTab('glossary')}
         onRestart={() => g.setPhase('TITLE')}
@@ -316,6 +351,7 @@ export default function App() {
         {/* Left: Compact Floating Sunlit TFT Trait Rail */}
         <TraitSidebar
           activeTraits={g.activeTraits}
+          deployedUnitDefIds={g.deployedUnits.map((u) => u.defId)}
           busLinks={g.busTopology.links}
           augments={g.augments}
           activeBlueprintId={g.activeBlueprintId}
@@ -367,9 +403,21 @@ export default function App() {
                     );
                     const enemyUnit = g.currentWaveDef.enemies.find((e) => e.row === r && e.col === c);
                     const craftPreview =
-                      playerUnit && activeEquipBagIdx !== null && g.itemBag[activeEquipBagIdx]
-                        ? previewItemCombine(playerUnit.items, g.itemBag[activeEquipBagIdx])
+                      playerUnit && activeEquipItemId
+                        ? previewItemCombine(playerUnit.items, activeEquipItemId)
                         : null;
+                    const craftFitsHero = Boolean(
+                      playerUnit &&
+                        craftPreview &&
+                        ITEMS[craftPreview]?.recommendedUnitIds.includes(playerUnit.defId),
+                    );
+                    const directFitsHero = Boolean(
+                      playerUnit &&
+                        !craftPreview &&
+                        activeEquipItemId &&
+                        playerUnit.items.length < 3 &&
+                        ITEMS[activeEquipItemId]?.recommendedUnitIds.includes(playerUnit.defId),
+                    );
 
                     return (
                       <div
@@ -441,11 +489,22 @@ export default function App() {
                           playerUnit || r >= 2 ? 'cursor-pointer' : 'cursor-help'
                         }`}
                       >
-                        {craftPreview && (
-                          <span className="absolute -top-4 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black whitespace-nowrap shadow">
+                        {craftPreview ? (
+                          <span
+                            className={`absolute -top-4 px-1.5 py-0.5 rounded text-[10px] font-black whitespace-nowrap shadow ${
+                              craftFitsHero
+                                ? 'bg-emerald-500 text-white ring-2 ring-amber-300'
+                                : 'bg-amber-400 text-slate-950'
+                            }`}
+                          >
                             合:{ITEMS[craftPreview].name}
+                            {craftFitsHero ? ' ★适' : ''}
                           </span>
-                        )}
+                        ) : directFitsHero ? (
+                          <span className="absolute -top-4 px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[9px] font-black whitespace-nowrap shadow-md ring-2 ring-white/90 animate-bounce pointer-events-none">
+                            ★推荐穿戴
+                          </span>
+                        ) : null}
                       </div>
                     );
                   }),
@@ -498,9 +557,16 @@ export default function App() {
                   ? TRAITS[highlightedTraitId].color
                   : primaryTrait?.color;
                 const previewCraft =
-                  u && activeEquipBagIdx !== null && g.itemBag[activeEquipBagIdx]
-                    ? previewItemCombine(u.items, g.itemBag[activeEquipBagIdx])
+                  u && activeEquipItemId
+                    ? previewItemCombine(u.items, activeEquipItemId)
                     : null;
+                const benchDirectFit = Boolean(
+                  u &&
+                    !previewCraft &&
+                    activeEquipItemId &&
+                    u.items.length < 3 &&
+                    ITEMS[activeEquipItemId]?.recommendedUnitIds.includes(u.defId),
+                );
 
                 return (
                   <div
@@ -586,11 +652,15 @@ export default function App() {
                         <span className="text-[9px] font-black text-slate-900 bg-white/85 rounded px-1 leading-tight truncate max-w-full">
                           {def.name.slice(0, 5)}
                         </span>
-                        {previewCraft && (
+                        {previewCraft ? (
                           <span className="absolute -top-3 px-1 py-0.5 rounded bg-amber-400 text-slate-950 text-[8px] font-black whitespace-nowrap shadow">
                             合:{ITEMS[previewCraft].name.slice(0, 4)}
                           </span>
-                        )}
+                        ) : benchDirectFit ? (
+                          <span className="absolute -top-3 px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[8px] font-black whitespace-nowrap shadow">
+                            ★推荐
+                          </span>
+                        ) : null}
                       </>
                     ) : null}
                   </div>

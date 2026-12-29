@@ -7,6 +7,7 @@ import {
   Heart,
   Home,
   MessageSquareCode,
+  Music,
   Pause,
   Play,
   Users,
@@ -32,10 +33,12 @@ interface TopHudProps {
   speed: number;
   paused: boolean;
   muted: boolean;
+  bgmMuted: boolean;
   hasTokenBudget: boolean;
   onToggleSpeed: () => void;
   onTogglePause: () => void;
   onToggleMute: () => void;
+  onToggleBgm: () => void;
   onOpenCodex: () => void;
   onOpenGlossary: () => void;
   onRestart: () => void;
@@ -53,10 +56,12 @@ export const TopHud: React.FC<TopHudProps> = ({
   speed,
   paused,
   muted,
+  bgmMuted,
   hasTokenBudget,
   onToggleSpeed,
   onTogglePause,
   onToggleMute,
+  onToggleBgm,
   onOpenCodex,
   onOpenGlossary,
   onRestart,
@@ -229,9 +234,21 @@ export const TopHud: React.FC<TopHudProps> = ({
         </button>
 
         <button
+          onClick={onToggleBgm}
+          className={`p-1.5 rounded-lg cursor-pointer transition ${
+            bgmMuted
+              ? 'bg-slate-100 hover:bg-slate-200 text-slate-400'
+              : 'bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-600'
+          }`}
+          title={bgmMuted ? '开启背景音乐' : '关闭背景音乐'}
+        >
+          <Music className="w-3.5 h-3.5" />
+        </button>
+
+        <button
           onClick={onToggleMute}
           className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
-          title={muted ? '开启音效' : '静音'}
+          title={muted ? '开启操作音效' : '关闭操作音效'}
         >
           {muted ? <VolumeX className="w-3.5 h-3.5 text-slate-400" /> : <Volume2 className="w-3.5 h-3.5 text-sky-600" />}
         </button>

@@ -124,6 +124,8 @@ export interface ItemDefinition {
     bad: string;
     good: string;
   };
+  bestForRole: string;
+  recommendedUnitIds: string[];
   stats: ItemStats;
 }
 

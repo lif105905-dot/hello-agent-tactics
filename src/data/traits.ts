@@ -27,7 +27,7 @@ export const TRAITS: Record<TraitId, TraitDefinition> = {
     plainExplain: '通过工作记忆、情景记忆与 RAG 向量检索打破大模型无状态与知识盲区。',
     tiers: [
       { count: 2, summary: '攻击附带 22% 无视幻觉护盾的真实知识伤害' },
-      { count: 4, summary: '真伤升至 40% 且每 4 秒全队 +12% 增伤；我方首位阵亡棋子从记忆快照满蓝复活一次' },
+      { count: 3, summary: '真伤升至 40% 且每 4 秒全队 +12% 增伤；我方首位阵亡棋子从记忆快照满蓝复活一次' },
     ],
   },
   toolchain: {
@@ -41,7 +41,7 @@ export const TRAITS: Record<TraitId, TraitDefinition> = {
     plainExplain: '通过 ToolRegistry 和外部工具让智能体从空谈转向真实查证与执行。',
     tiers: [
       { count: 2, summary: '普攻 35% 概率追加实证破甲工具弹（-5 护甲）' },
-      { count: 4, summary: '追加升至 65% 且 100% 破盾；工具链棋子施法齐射 2 枚破盾工具导弹并挂 4 秒重伤' },
+      { count: 3, summary: '追加升至 65% 且 100% 破盾；工具链棋子施法齐射 2 枚破盾工具导弹并挂 4 秒重伤' },
     ],
   },
   context: {
@@ -55,7 +55,7 @@ export const TRAITS: Record<TraitId, TraitDefinition> = {
     plainExplain: '通过 GSSC 流水线与框架抽象管理 Token 预算，避免上下文膨胀导致退化。',
     tiers: [
       { count: 2, summary: '全队最大蓝量 -15%，全局 Context 负荷增长速率 -25%' },
-      { count: 4, summary: '最大蓝量 -30% 且免疫过热减速；负荷超 55% 自动抽干 25% 噪音转全队护盾与攻速' },
+      { count: 3, summary: '最大蓝量 -30% 且免疫过热减速；负荷超 55% 自动抽干 25% 噪音转全队护盾与攻速' },
     ],
   },
   protocol: {
@@ -69,7 +69,7 @@ export const TRAITS: Record<TraitId, TraitDefinition> = {
     plainExplain: 'MCP 统一接入外部工具与上下文，A2A 规范多智能体之间的任务委派与协作。',
     tiers: [
       { count: 2, summary: '协议单位施法时向最近队友传递 20 点法力与 100 点护盾' },
-      { count: 4, summary: '传递 32 法力与 190 护盾并免疫注入；开战额外召唤 1 名 A2A 协作子代理参战' },
+      { count: 3, summary: '传递 32 法力与 190 护盾并免疫注入；开战额外召唤 1 名 A2A 协作子代理参战' },
     ],
   },
   alignment: {
@@ -83,7 +83,7 @@ export const TRAITS: Record<TraitId, TraitDefinition> = {
     plainExplain: '通过 LLM-as-a-Judge 评估与 GRPO 强化学习后训练，让智能体越打越准。',
     tiers: [
       { count: 2, summary: '敌方施法立刻反击 120 真实伤害，并叠加全队 +8% 伤害' },
-      { count: 4, summary: '反击升至 220 真伤与 +14% 叠加；激活「终审处决」斩杀低于 18% 生命目标并回血' },
+      { count: 3, summary: '反击升至 220 真伤与 +14% 叠加；激活「终审处决」斩杀低于 18% 生命目标并回血' },
     ],
   },
 

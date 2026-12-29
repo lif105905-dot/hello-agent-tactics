@@ -102,6 +102,20 @@ export const BenchAndShop: React.FC<BenchAndShopProps> = ({
   const draggingDef = draggingUnit ? UNITS[draggingUnit.defId] : null;
   const draggingRefund = draggingUnit ? getSellValue(draggingUnit) : 0;
 
+  const formatRecHeroes = (itemId: ItemId, limit = 3) =>
+    (ITEMS[itemId]?.recommendedUnitIds ?? [])
+      .slice(0, limit)
+      .map((uid) => UNITS[uid]?.name ?? uid)
+      .join(' / ');
+
+  const hoveredCraftPreview =
+    draggingBagIndex !== null &&
+    hoveredBagTarget !== null &&
+    itemBag[draggingBagIndex] &&
+    itemBag[hoveredBagTarget]
+      ? findRecipeResult(itemBag[draggingBagIndex], itemBag[hoveredBagTarget])
+      : null;
+
   return (
     <section className="w-full max-w-[1320px] mx-auto px-2 sm:px-3 pb-2.5 shrink-0">
       <div className="relative rounded-2xl bg-gradient-to-b from-[#fffcf5]/96 to-[#f5ecd9]/98 border-2 border-amber-300/80 shadow-[0_12px_36px_rgba(146,104,45,0.18)] p-2 sm:p-2.5 flex flex-col lg:flex-row gap-2.5 items-stretch">
@@ -407,11 +421,11 @@ export const BenchAndShop: React.FC<BenchAndShopProps> = ({
                       }
                       onSelectBagItem(isPicked ? null : idx);
                     }}
-                    title={`${item.name}（${item.isBase ? '散件 · 可拖到另一散件上直接合成' : '成装'}）\n${item.effectSummary}\n${
+                    title={`${item.name}（${item.isBase ? '散件 · 可拖到另一散件上直接合成' : '成装'}）\n${item.effectSummary}\n适用（${item.bestForRole}）：${formatRecHeroes(id, 4)}\n${
                       craftWithActive
-                        ? `可合成：${ITEMS[craftWithActive].icon} ${ITEMS[craftWithActive].name}`
+                        ? `可合成：${ITEMS[craftWithActive].icon} ${ITEMS[craftWithActive].name}（适用：${formatRecHeroes(craftWithActive, 3)}）`
                         : craftResOnUnit
-                          ? `对选中英雄合成：${ITEMS[craftResOnUnit].name}`
+                          ? `对选中英雄合成：${ITEMS[craftResOnUnit].name}（适用：${formatRecHeroes(craftResOnUnit, 3)}）`
                           : '拖拽到另一散件可直接合成，或拖/点英雄穿戴'
                     }`}
                     className={`relative h-10 rounded-lg border flex flex-col items-center justify-center transition cursor-grab active:cursor-grabbing ${
@@ -436,8 +450,8 @@ export const BenchAndShop: React.FC<BenchAndShopProps> = ({
                       <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 border border-white" />
                     )}
                     {isHoverCraftTarget && craftWithActive && (
-                      <span className="absolute -top-5 left-1/2 -translate-x-1/2 z-40 px-1.5 py-0.5 rounded bg-orange-500 text-white text-[9px] font-black whitespace-nowrap shadow-lg pointer-events-none">
-                        合:{ITEMS[craftWithActive].name.slice(0, 5)}
+                      <span className="absolute -top-7 left-1/2 -translate-x-1/2 z-40 px-1.5 py-0.5 rounded bg-orange-500 text-white text-[9px] font-black whitespace-nowrap shadow-lg pointer-events-none">
+                        合:{ITEMS[craftWithActive].name.slice(0, 6)} · 适:{formatRecHeroes(craftWithActive, 2)}
                       </span>
                     )}
                   </button>
@@ -446,19 +460,22 @@ export const BenchAndShop: React.FC<BenchAndShopProps> = ({
             )}
           </div>
 
-          <div className="mt-1 text-[9px] font-bold text-center truncate">
-            {draggingBagIndex !== null && hoveredBagTarget !== null && itemBag[draggingBagIndex] && itemBag[hoveredBagTarget] && findRecipeResult(itemBag[draggingBagIndex], itemBag[hoveredBagTarget]) ? (
-              <span className="text-orange-600">
-                松手合成：{ITEMS[findRecipeResult(itemBag[draggingBagIndex], itemBag[hoveredBagTarget])!].name}
+          <div className="mt-1 text-[9px] font-bold text-center leading-tight">
+            {hoveredCraftPreview ? (
+              <span className="text-orange-600 block truncate" title={`适用英雄：${formatRecHeroes(hoveredCraftPreview, 4)}`}>
+                合成 {ITEMS[hoveredCraftPreview].name} · 适:{formatRecHeroes(hoveredCraftPreview, 2)}
               </span>
-            ) : draggingBagIndex !== null ? (
-              <span className="text-amber-700 animate-pulse">拖到另一散件合成，或拖给英雄</span>
-            ) : selectedBagIndex !== null ? (
-              <span className="text-amber-700 animate-pulse">点另一散件合成，或点英雄穿戴</span>
+            ) : activeCraftSourceId ? (
+              <span
+                className="text-emerald-700 block truncate"
+                title={`定位：${ITEMS[activeCraftSourceId].bestForRole}\n推荐英雄：${formatRecHeroes(activeCraftSourceId, 4)}`}
+              >
+                适:{formatRecHeroes(activeCraftSourceId, 2)}
+              </span>
             ) : itemBag.filter((id) => ITEMS[id]?.isBase).length >= 2 ? (
-              <span className="text-slate-500">散件可互相拖拽直接合成成装</span>
+              <span className="text-slate-500 block truncate">散件可互相拖拽直接合成成装</span>
             ) : (
-              <span className="text-slate-400">拖拽或点击插件装备英雄</span>
+              <span className="text-slate-400 block truncate">拖拽或点击插件装备英雄</span>
             )}
           </div>
         </div>

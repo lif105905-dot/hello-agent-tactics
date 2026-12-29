@@ -9,7 +9,7 @@ import {
 import { ALL_ITEMS, ITEMS } from '../data/items';
 import { getUnitSpriteUrl } from '../data/sprites';
 import { hexToRgba, TRAITS } from '../data/traits';
-import { UNIT_LIST } from '../data/units';
+import { UNIT_LIST, UNITS } from '../data/units';
 import { WAVES } from '../data/waves';
 import { CodexProgress } from '../types/game';
 
@@ -255,6 +255,28 @@ export const CodexDrawer: React.FC<CodexDrawerProps> = ({
                   </div>
                   <div className="text-xs font-bold text-amber-800 mt-1">{item.effectSummary}</div>
                   <div className="text-[11px] text-slate-600 mt-0.5">{item.plainExplain}</div>
+                  <div className="mt-2 flex flex-wrap items-center gap-1">
+                    <span className="text-[10px] font-extrabold text-emerald-700">
+                      推荐穿戴（{item.bestForRole}）：
+                    </span>
+                    {item.recommendedUnitIds.map((uid) => {
+                      const u = UNITS[uid];
+                      if (!u) return null;
+                      return (
+                        <span
+                          key={uid}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-900"
+                        >
+                          <img
+                            src={getUnitSpriteUrl(u.id, 'player')}
+                            alt={u.name}
+                            className="w-4 h-4 object-contain"
+                          />
+                          {u.name}
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             ))}

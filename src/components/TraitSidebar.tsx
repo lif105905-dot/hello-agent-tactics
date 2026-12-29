@@ -1,13 +1,15 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Compass, Cpu, Sparkles } from 'lucide-react';
 import { AUGMENTS } from '../data/augments';
 import { BLUEPRINTS } from '../data/blueprints';
 import { hexToRgba, TRAITS } from '../data/traits';
+import { UNIT_LIST } from '../data/units';
 import { ActiveTraitStatus } from '../engine/synergy';
 import { ArchitectureBusLink, TraitId } from '../types/game';
 
 interface TraitSidebarProps {
   activeTraits: ActiveTraitStatus[];
+  deployedUnitDefIds: string[];
   busLinks: ArchitectureBusLink[];
   augments: string[];
   activeBlueprintId: string | null;
@@ -44,6 +46,7 @@ const BUS_META: Record<
 
 export const TraitSidebar: React.FC<TraitSidebarProps> = ({
   activeTraits,
+  deployedUnitDefIds,
   busLinks,
   augments,
   activeBlueprintId,
@@ -52,7 +55,22 @@ export const TraitSidebar: React.FC<TraitSidebarProps> = ({
   onSelectBlueprint,
 }) => {
   const [bpOpen, setBpOpen] = useState(false);
+  const [inactiveExpanded, setInactiveExpanded] = useState(false);
   const [pinnedTraitId, setPinnedTraitId] = useState<TraitId | null>(null);
+
+  const deployedSet = useMemo(() => new Set(deployedUnitDefIds), [deployedUnitDefIds]);
+
+  const membersByTrait = useMemo(() => {
+    const map = new Map<TraitId, { id: string; name: string }[]>();
+    for (const u of UNIT_LIST) {
+      for (const t of u.traits) {
+        const list = map.get(t) ?? [];
+        list.push({ id: u.id, name: u.name });
+        map.set(t, list);
+      }
+    }
+    return map;
+  }, []);
 
   const busCounts = busLinks.reduce<Record<string, number>>((acc, l) => {
     acc[l.type] = (acc[l.type] ?? 0) + 1;
@@ -60,8 +78,29 @@ export const TraitSidebar: React.FC<TraitSidebarProps> = ({
   }, {});
 
   const visibleTraits = activeTraits.filter((t) => t.count > 0);
-  const originTraits = visibleTraits.filter((t) => TRAITS[t.id].category === 'origin');
-  const roleTraits = visibleTraits.filter((t) => TRAITS[t.id].category === 'role');
+  const litTraits = visibleTraits.filter((t) => t.activeTierIndex >= 0);
+  const partialTraits = visibleTraits.filter((t) => t.activeTierIndex < 0);
+
+  const buildTooltip = (st: ActiveTraitStatus) => {
+    const def = TRAITS[st.id];
+    const members = membersByTrait.get(st.id) ?? [];
+    const rosterLine = members
+      .map((m) => `${deployedSet.has(m.id) ? '✓' : '○'}${m.name}`)
+      .join(' · ');
+    return `${def.name} · ${def.category === 'role' ? '职能' : '流派'} (${def.chapter})\n${def.tiers
+      .map((t, i) => `${i === st.activeTierIndex ? '▶ ' : ''}[${t.count}] ${t.summary}`)
+      .join('\n')}\n成员：${rosterLine}\n原理：${def.plainExplain}\n提示：悬停或点击高亮场上与商店同羁绊英雄`;
+  };
+
+  const handleTogglePin = (id: TraitId) => {
+    if (pinnedTraitId === id) {
+      setPinnedTraitId(null);
+      onHighlightTrait(null);
+    } else {
+      setPinnedTraitId(id);
+      onHighlightTrait(id);
+    }
+  };
 
   const renderTraitPill = (st: ActiveTraitStatus) => {
     const def = TRAITS[st.id];
@@ -70,48 +109,38 @@ export const TraitSidebar: React.FC<TraitSidebarProps> = ({
     const isHighlighted = highlightedTraitId === st.id;
     const isDimmed = Boolean(highlightedTraitId && highlightedTraitId !== st.id);
     const tierText = def.tiers.map((t) => t.count).join('/');
-    const tooltip = `${def.name} · ${def.category === 'role' ? '职能职业' : '架构流派'} (${def.chapter})\n${def.tiers
-      .map((t, i) => `${i === st.activeTierIndex ? '▶ ' : ''}[${t.count}] ${t.summary}`)
-      .join('\n')}\n原理：${def.plainExplain}\n提示：悬停或点击高亮场上与商店同羁绊英雄`;
+    const isOrigin = def.category === 'origin';
 
     return (
       <div
         key={st.id}
-        title={tooltip}
+        title={buildTooltip(st)}
         onMouseEnter={() => {
           if (!pinnedTraitId) onHighlightTrait(st.id);
         }}
         onMouseLeave={() => {
           if (!pinnedTraitId) onHighlightTrait(null);
         }}
-        onClick={() => {
-          if (pinnedTraitId === st.id) {
-            setPinnedTraitId(null);
-            onHighlightTrait(null);
-          } else {
-            setPinnedTraitId(st.id);
-            onHighlightTrait(st.id);
-          }
-        }}
+        onClick={() => handleTogglePin(st.id)}
         style={{
           borderColor: isHighlighted
             ? def.color
             : isActive
               ? hexToRgba(def.color, isPrism ? 0.95 : 0.65)
-              : hexToRgba(def.color, 0.3),
+              : hexToRgba(def.color, 0.28),
           background: isHighlighted
             ? `linear-gradient(90deg, ${hexToRgba(def.color, 0.24)}, ${hexToRgba(def.color, 0.08)})`
             : isActive
               ? `linear-gradient(90deg, ${hexToRgba(def.color, isPrism ? 0.2 : 0.13)}, #ffffff)`
-              : `linear-gradient(90deg, ${hexToRgba(def.color, 0.06)}, rgba(255,255,255,0.88))`,
+              : `linear-gradient(90deg, ${hexToRgba(def.color, 0.05)}, rgba(255,255,255,0.88))`,
           boxShadow: isHighlighted
             ? `0 0 0 2px ${hexToRgba(def.color, 0.35)}, 0 4px 12px ${hexToRgba(def.color, 0.22)}`
             : isPrism
               ? `0 3px 10px ${hexToRgba(def.color, 0.24)}`
               : undefined,
         }}
-        className={`relative overflow-hidden flex items-center justify-between gap-1.5 pl-2.5 pr-2 py-1 rounded-xl border backdrop-blur-md transition cursor-pointer min-w-[136px] lg:min-w-0 shadow-sm ${
-          isDimmed ? 'opacity-55' : ''
+        className={`relative overflow-hidden flex items-center justify-between gap-1.5 pl-2.5 pr-2 py-1.5 rounded-xl border backdrop-blur-md transition cursor-pointer min-w-[140px] lg:min-w-0 shadow-sm ${
+          isDimmed ? 'opacity-50' : ''
         }`}
       >
         <span
@@ -127,22 +156,21 @@ export const TraitSidebar: React.FC<TraitSidebarProps> = ({
           >
             {def.icon}
           </span>
-          <span className={`text-[11px] font-extrabold truncate ${isActive || isHighlighted ? 'text-slate-900' : 'text-slate-600'}`}>
-            {def.name}
-          </span>
+          <div className="min-w-0">
+            <div className={`text-[11px] font-extrabold truncate leading-tight ${isActive || isHighlighted ? 'text-slate-900' : 'text-slate-600'}`}>
+              {def.name}
+            </div>
+            <div className="text-[8px] font-bold text-slate-400 leading-tight">
+              {isOrigin ? '架构流派' : '智能体职能'}
+            </div>
+          </div>
         </div>
         <span
           className="text-[10px] font-mono px-1.5 py-0.5 rounded-md shrink-0 font-extrabold"
           style={
             isActive
-              ? {
-                  backgroundColor: def.color,
-                  color: '#ffffff',
-                }
-              : {
-                  backgroundColor: hexToRgba(def.color, 0.12),
-                  color: def.color,
-                }
+              ? { backgroundColor: def.color, color: '#ffffff' }
+              : { backgroundColor: hexToRgba(def.color, 0.12), color: def.color }
           }
         >
           {st.count}/{tierText}
@@ -152,28 +180,72 @@ export const TraitSidebar: React.FC<TraitSidebarProps> = ({
   };
 
   return (
-    <aside className="w-full lg:w-[172px] shrink-0 flex flex-row lg:flex-col gap-2 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0">
+    <aside className="w-full lg:w-[176px] shrink-0 flex flex-row lg:flex-col gap-2 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0">
       {visibleTraits.length === 0 ? (
         <div className="px-2.5 py-2 rounded-xl bg-white/80 border border-amber-200 text-[11px] text-slate-500 shadow-sm shrink-0">
           上阵棋子激活流派与职能羁绊
         </div>
       ) : (
         <>
-          {originTraits.length > 0 && (
+          {/* Active Traits pinned prominently at the top */}
+          {litTraits.length > 0 && (
             <div className="flex lg:flex-col gap-1 shrink-0">
-              <div className="hidden lg:block text-[9px] font-black uppercase tracking-wider text-amber-800/75 px-1">
-                架构流派 (Origin)
+              <div className="hidden lg:flex items-center justify-between text-[9px] font-black uppercase tracking-wider text-amber-800/80 px-1">
+                <span>已激活羁绊</span>
+                <span className="font-mono text-amber-700">{litTraits.length}</span>
               </div>
-              {originTraits.map(renderTraitPill)}
+              {litTraits.map(renderTraitPill)}
             </div>
           )}
 
-          {roleTraits.length > 0 && (
+          {/* Unactivated 1/2 partial traits collapsed into clean compact chips to avoid clutter */}
+          {partialTraits.length > 0 && (
             <div className="flex lg:flex-col gap-1 shrink-0">
-              <div className="hidden lg:block text-[9px] font-black uppercase tracking-wider text-sky-800/75 px-1">
-                智能体职能 (Class)
-              </div>
-              {roleTraits.map(renderTraitPill)}
+              <button
+                onClick={() => setInactiveExpanded((e) => !e)}
+                className="hidden lg:flex items-center justify-between text-[9px] font-bold text-slate-500 hover:text-slate-800 px-1 cursor-pointer"
+                title="展开或收起未凑齐的羁绊详情"
+              >
+                <span>差 1 人凑齐 ({partialTraits.length})</span>
+                <span>{inactiveExpanded ? '收起 ▲' : '展开 ▼'}</span>
+              </button>
+
+              {inactiveExpanded ? (
+                partialTraits.map(renderTraitPill)
+              ) : (
+                <div className="flex flex-row lg:flex-wrap gap-1">
+                  {partialTraits.map((st) => {
+                    const def = TRAITS[st.id];
+                    const isHighlighted = highlightedTraitId === st.id;
+                    const firstTier = def.tiers[0]?.count ?? 2;
+                    return (
+                      <button
+                        key={st.id}
+                        title={buildTooltip(st)}
+                        onMouseEnter={() => {
+                          if (!pinnedTraitId) onHighlightTrait(st.id);
+                        }}
+                        onMouseLeave={() => {
+                          if (!pinnedTraitId) onHighlightTrait(null);
+                        }}
+                        onClick={() => handleTogglePin(st.id)}
+                        style={{
+                          borderColor: isHighlighted ? def.color : hexToRgba(def.color, 0.35),
+                          backgroundColor: isHighlighted ? hexToRgba(def.color, 0.2) : 'rgba(255,255,255,0.82)',
+                          color: isHighlighted ? '#0f172a' : '#475569',
+                        }}
+                        className="px-1.5 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 transition cursor-pointer shadow-xs shrink-0"
+                      >
+                        <span className="text-xs leading-none">{def.icon}</span>
+                        <span className="truncate max-w-[54px]">{def.name.slice(0, 4)}</span>
+                        <span className="font-mono text-[9px] font-extrabold" style={{ color: def.color }}>
+                          {st.count}/{firstTier}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </>
