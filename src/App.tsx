@@ -20,7 +20,7 @@ import { TraitSidebar } from './components/TraitSidebar';
 import { ACT_DEFINITIONS, BLUEPRINTS } from './data/blueprints';
 import { GLOSSARY_ENTRIES } from './data/glossary';
 import { ITEMS } from './data/items';
-import { ARENA_BG_URL, getUnitSpriteUrl, preloadAllSprites } from './data/sprites';
+import { ARENA_BG_URL, getUnitSpriteUrl, preloadAllSprites, retryImageElement } from './data/sprites';
 import { getPrimaryOriginTrait, hexToRgba, TRAITS } from './data/traits';
 import { UNIT_LIST, UNITS } from './data/units';
 import { WAVES } from './data/waves';
@@ -143,6 +143,7 @@ export default function App() {
         <img
           src={ARENA_BG_URL}
           alt=""
+          onError={(e) => retryImageElement(e.currentTarget)}
           className="absolute inset-0 w-full h-full object-cover opacity-55 scale-105 pointer-events-none select-none"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-sky-200/45 via-white/55 to-amber-100/80 backdrop-blur-[1.5px] pointer-events-none" />
@@ -180,6 +181,7 @@ export default function App() {
                   <img
                     src={getUnitSpriteUrl(id, 'player')}
                     alt={UNITS[id].name}
+                    onError={(e) => retryImageElement(e.currentTarget)}
                     className="relative w-20 h-20 sm:w-28 sm:h-28 object-contain drop-shadow-[0_10px_14px_rgba(30,41,59,0.28)]"
                   />
                 </div>
@@ -516,6 +518,7 @@ export default function App() {
                     <img
                       src={getUnitSpriteUrl(hoveredEnemy.id, 'enemy')}
                       alt={hoveredEnemy.name}
+                      onError={(e) => retryImageElement(e.currentTarget)}
                       className="w-8 h-8 object-contain"
                     />
                     <div>
@@ -647,6 +650,7 @@ export default function App() {
                         <img
                           src={getUnitSpriteUrl(def.id, 'player')}
                           alt={def.name}
+                          onError={(e) => retryImageElement(e.currentTarget)}
                           className="w-[78%] h-[82%] object-contain drop-shadow-[0_4px_5px_rgba(30,41,59,0.35)] -mt-2 pointer-events-none"
                         />
                         <span className="text-[9px] font-black text-slate-900 bg-white/85 rounded px-1 leading-tight truncate max-w-full">

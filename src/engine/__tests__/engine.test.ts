@@ -1,8 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GLOSSARY_ENTRIES } from '../../data/glossary';
 import { ALL_ITEMS, ITEMS } from '../../data/items';
 import { assembleUnitPrompt } from '../../data/promptAssembler';
 import { PROMPT_COMMANDS } from '../../data/promptCommands';
+import {
+  ARENA_BG_URL,
+  ENEMY_SPRITE_KEYS,
+  getCachedImage,
+  getUnitSpriteUrl,
+  HERO_SPRITE_IDS,
+  resetSpriteCacheForTests,
+} from '../../data/sprites';
 import { getPrimaryOriginTrait, ORIGIN_TRAITS, TRAITS } from '../../data/traits';
 import { UNIT_LIST, UNITS } from '../../data/units';
 import { WAVES } from '../../data/waves';
@@ -282,5 +290,84 @@ describe('Deterministic Combat Physics & Pedagogical Causality', () => {
     expect(naiveRec.metrics.winner).toBe('enemy');
     const diags = diagnoseCombatResult(naiveRec, WAVES[8], computeActiveTraits(naiveW9), null);
     expect(diags.some((d) => d.id === 'context_rot')).toBe(true);
+  });
+});
+
+describe('Sprite Asset Integrity & Resilient Loader', () => {
+  it('maps arena background and every hero/enemy sprite to compressed WebP paths', () => {
+    expect(ARENA_BG_URL.endsWith('assets/arena-bg.webp')).toBe(true);
+
+    for (const id of HERO_SPRITE_IDS) {
+      expect(getUnitSpriteUrl(id, 'player').endsWith(`assets/sprites/${id}.webp`)).toBe(true);
+    }
+    const enemyKeySet = new Set<string>(ENEMY_SPRITE_KEYS);
+    for (const w of WAVES) {
+      for (const e of w.enemies) {
+        const url = getUnitSpriteUrl(e.id, 'enemy');
+        expect(url.endsWith('.webp')).toBe(true);
+        const key = url.split('/').pop()!.replace(/\.webp$/, '');
+        expect(enemyKeySet.has(key)).toBe(true);
+      }
+    }
+  });
+
+  it('returns synchronously cached images and retries failed loads after backoff', () => {
+    resetSpriteCacheForTests();
+    const originalImage = globalThis.Image;
+    let mode: 'sync_complete' | 'fail_once' = 'sync_complete';
+    let calls = 0;
+
+    class FakeImage {
+      complete = false;
+      naturalWidth = 0;
+      decoding = 'auto';
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      private _src = '';
+      get src() {
+        return this._src;
+      }
+      set src(val: string) {
+        this._src = val;
+        calls += 1;
+        if (mode === 'sync_complete') {
+          // Simulates Safari memory cache: already complete without firing onload
+          this.complete = true;
+          this.naturalWidth = 256;
+        } else if (calls === 1) {
+          this.onerror?.();
+        } else {
+          this.complete = true;
+          this.naturalWidth = 256;
+          this.onload?.();
+        }
+      }
+    }
+
+    vi.stubGlobal('Image', FakeImage);
+    try {
+      const cached = getCachedImage('./assets/arena-bg.webp');
+      expect(cached).not.toBeNull();
+
+      resetSpriteCacheForTests();
+      mode = 'fail_once';
+      calls = 0;
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1000);
+      expect(getCachedImage('./assets/sprites/prompter.webp')).toBeNull();
+      // Still inside backoff window -> does not thrash retries
+      nowSpy.mockReturnValue(1500);
+      expect(getCachedImage('./assets/sprites/prompter.webp')).toBeNull();
+      expect(calls).toBe(1);
+      // After backoff window -> retries with cache-busting query and succeeds
+      nowSpy.mockReturnValue(2500);
+      const recovered = getCachedImage('./assets/sprites/prompter.webp');
+      expect(recovered).not.toBeNull();
+      expect(calls).toBe(2);
+      expect(recovered?.src).toContain('r=1');
+      nowSpy.mockRestore();
+    } finally {
+      vi.stubGlobal('Image', originalImage);
+      resetSpriteCacheForTests();
+    }
   });
 });

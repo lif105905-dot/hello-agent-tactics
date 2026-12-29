@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowUpCircle, Coins, RefreshCw, Sparkles, Swords, Trash2 } from 'lucide-react';
 import { BLUEPRINTS } from '../data/blueprints';
 import { findRecipeResult, ITEMS } from '../data/items';
-import { getUnitSpriteUrl } from '../data/sprites';
+import { getUnitSpriteUrl, retryImageElement } from '../data/sprites';
 import { getPrimaryOriginTrait, hexToRgba, TRAITS } from '../data/traits';
 import { UNITS } from '../data/units';
 import {
@@ -295,6 +295,7 @@ export const BenchAndShop: React.FC<BenchAndShopProps> = ({
                   <img
                     src={getUnitSpriteUrl(def.id, 'player')}
                     alt={def.name}
+                    onError={(e) => retryImageElement(e.currentTarget)}
                     className="relative z-10 h-[84px] w-[84px] object-contain drop-shadow-[0_6px_8px_rgba(30,41,59,0.28)] group-hover:scale-105 transition-transform"
                   />
                 </div>

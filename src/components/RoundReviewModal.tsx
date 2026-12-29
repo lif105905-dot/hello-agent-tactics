@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AlertTriangle, ArrowRight, BookOpen, MessageSquareCode, RotateCcw, Trophy, XCircle } from 'lucide-react';
-import { getUnitSpriteUrl } from '../data/sprites';
+import { getUnitSpriteUrl, retryImageElement } from '../data/sprites';
 import { WAVES } from '../data/waves';
 import { diagnoseCombatResult } from '../engine/diagnosis';
 import { ActiveTraitStatus } from '../engine/synergy';
@@ -72,6 +72,7 @@ export const RoundReviewModal: React.FC<RoundReviewModalProps> = ({
               <img
                 src={getUnitSpriteUrl(mvp.defId, 'player')}
                 alt={mvp.name}
+                onError={(e) => retryImageElement(e.currentTarget)}
                 className="w-10 h-10 object-contain"
               />
               <span className="text-[9px] font-extrabold text-amber-800">MVP {mvp.damage}</span>

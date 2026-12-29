@@ -7,7 +7,7 @@ import {
   GlossaryCategory,
 } from '../data/glossary';
 import { ALL_ITEMS, ITEMS } from '../data/items';
-import { getUnitSpriteUrl } from '../data/sprites';
+import { getUnitSpriteUrl, retryImageElement } from '../data/sprites';
 import { hexToRgba, TRAITS } from '../data/traits';
 import { UNIT_LIST, UNITS } from '../data/units';
 import { WAVES } from '../data/waves';
@@ -190,6 +190,7 @@ export const CodexDrawer: React.FC<CodexDrawerProps> = ({
                     <img
                       src={getUnitSpriteUrl(u.id, 'player')}
                       alt={u.name}
+                      onError={(e) => retryImageElement(e.currentTarget)}
                       className="w-16 h-16 object-contain"
                     />
                   </div>
@@ -270,6 +271,7 @@ export const CodexDrawer: React.FC<CodexDrawerProps> = ({
                           <img
                             src={getUnitSpriteUrl(u.id, 'player')}
                             alt={u.name}
+                            onError={(e) => retryImageElement(e.currentTarget)}
                             className="w-4 h-4 object-contain"
                           />
                           {u.name}

@@ -2,7 +2,7 @@
 
 const ASSET_BASE = import.meta.env.BASE_URL;
 
-export const ARENA_BG_URL = `${ASSET_BASE}assets/arena-bg.jpg`;
+export const ARENA_BG_URL = `${ASSET_BASE}assets/arena-bg.webp`;
 
 // All 18 player heroes map 1:1 to their defId
 export const HERO_SPRITE_IDS = [
@@ -104,39 +104,148 @@ export const ENEMY_SPRITE_KEYS = [
 export function getUnitSpriteUrl(defId: string, team: 'player' | 'enemy' = 'player'): string {
   if (team === 'enemy') {
     const key = ENEMY_SPRITE_MAP[defId] ?? 'slime';
-    return `${ASSET_BASE}assets/sprites/${key}.png`;
+    return `${ASSET_BASE}assets/sprites/${key}.webp`;
   }
   if (defId === 'a2a_drone') {
-    return `${ASSET_BASE}assets/sprites/a2a.png`;
+    return `${ASSET_BASE}assets/sprites/a2a.webp`;
   }
-  return `${ASSET_BASE}assets/sprites/${defId}.png`;
+  return `${ASSET_BASE}assets/sprites/${defId}.webp`;
 }
 
-const imageCache = new Map<string, HTMLImageElement>();
-const loadedFlags = new Map<string, boolean>();
+interface CacheEntry {
+  img: HTMLImageElement;
+  status: 'loading' | 'loaded' | 'error';
+  retries: number;
+  nextRetryAt: number;
+}
+
+const MAX_RETRIES = 4;
+const imageCache = new Map<string, CacheEntry>();
+
+function buildRetryUrl(baseUrl: string, attempt: number): string {
+  if (attempt <= 0) return baseUrl;
+  const sep = baseUrl.includes('?') ? '&' : '?';
+  return `${baseUrl}${sep}r=${attempt}`;
+}
+
+function startImageLoad(url: string, attempt: number): CacheEntry {
+  const img = new Image();
+  img.decoding = 'async';
+  const entry: CacheEntry = {
+    img,
+    status: 'loading',
+    retries: attempt,
+    nextRetryAt: 0,
+  };
+  // Bind handlers before setting src so synchronously-cached images are never missed
+  img.onload = () => {
+    entry.status = 'loaded';
+  };
+  img.onerror = () => {
+    entry.status = 'error';
+    entry.nextRetryAt = Date.now() + 800 * Math.pow(2, attempt);
+  };
+  img.src = buildRetryUrl(url, attempt);
+  if (img.complete && img.naturalWidth > 0) {
+    entry.status = 'loaded';
+  }
+  imageCache.set(url, entry);
+  return entry;
+}
 
 export function getCachedImage(url: string): HTMLImageElement | null {
-  let img = imageCache.get(url);
-  if (!img) {
-    img = new Image();
-    img.src = url;
-    img.onload = () => {
-      loadedFlags.set(url, true);
-    };
-    img.onerror = () => {
-      loadedFlags.set(url, false);
-    };
-    imageCache.set(url, img);
+  let entry = imageCache.get(url);
+  if (!entry) {
+    entry = startImageLoad(url, 0);
+  } else if (entry.status === 'error' && entry.retries < MAX_RETRIES && Date.now() >= entry.nextRetryAt) {
+    entry = startImageLoad(url, entry.retries + 1);
   }
-  return loadedFlags.get(url) && img.complete && img.naturalWidth > 0 ? img : null;
+
+  if (entry.img.complete && entry.img.naturalWidth > 0) {
+    entry.status = 'loaded';
+    return entry.img;
+  }
+  return null;
 }
 
+export function retryImageElement(img: HTMLImageElement, maxRetries = 3): void {
+  const rawSrc = img.getAttribute('src') ?? '';
+  if (!rawSrc) return;
+  const baseUrl = rawSrc.replace(/([?&])r=\d+(&?)/, (_, p1: string, p2: string) =>
+    p2 ? p1 : '',
+  );
+  // Reset retry state when React reuses the <img> element for a different sprite URL
+  if (img.dataset.baseSrc !== baseUrl) {
+    img.dataset.baseSrc = baseUrl;
+    img.dataset.retryCount = '0';
+  }
+  const attempt = Number(img.dataset.retryCount ?? '0');
+  if (attempt >= maxRetries) return;
+  const next = attempt + 1;
+  img.dataset.retryCount = String(next);
+  window.setTimeout(() => {
+    if (img.dataset.baseSrc === baseUrl) {
+      img.src = buildRetryUrl(baseUrl, next);
+    }
+  }, 600 * next);
+}
+
+function loadUrlOnce(url: string): Promise<void> {
+  if (getCachedImage(url)) return Promise.resolve();
+  const entry = imageCache.get(url);
+  if (!entry) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => resolve();
+    entry.img.addEventListener('load', done, { once: true });
+    entry.img.addEventListener('error', done, { once: true });
+  });
+}
+
+async function preloadBatch(urls: string[], concurrency: number): Promise<void> {
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(concurrency, urls.length) }, async () => {
+    while (cursor < urls.length) {
+      const url = urls[cursor++];
+      await loadUrlOnce(url);
+    }
+  });
+  await Promise.all(workers);
+}
+
+const PRIORITY_SPRITE_URLS = [
+  ARENA_BG_URL,
+  `${ASSET_BASE}assets/sprites/sensor.webp`,
+  `${ASSET_BASE}assets/sprites/react.webp`,
+  `${ASSET_BASE}assets/sprites/prompter.webp`,
+  `${ASSET_BASE}assets/sprites/toolreg.webp`,
+  `${ASSET_BASE}assets/sprites/slime.webp`,
+  `${ASSET_BASE}assets/sprites/lowcode.webp`,
+  `${ASSET_BASE}assets/sprites/grpo.webp`,
+  `${ASSET_BASE}assets/sprites/architect.webp`,
+];
+
+let preloadStarted = false;
+
 export function preloadAllSprites(): void {
-  getCachedImage(ARENA_BG_URL);
+  if (preloadStarted) return;
+  preloadStarted = true;
+
+  const prioritySet = new Set(PRIORITY_SPRITE_URLS);
+  const restUrls: string[] = [];
   for (const id of HERO_SPRITE_IDS) {
-    getCachedImage(`${ASSET_BASE}assets/sprites/${id}.png`);
+    const url = `${ASSET_BASE}assets/sprites/${id}.webp`;
+    if (!prioritySet.has(url)) restUrls.push(url);
   }
   for (const id of ENEMY_SPRITE_KEYS) {
-    getCachedImage(`${ASSET_BASE}assets/sprites/${id}.png`);
+    const url = `${ASSET_BASE}assets/sprites/${id}.webp`;
+    if (!prioritySet.has(url)) restUrls.push(url);
   }
+
+  // Prioritize arena background and early-game sprites before trickle-loading later waves
+  void preloadBatch(PRIORITY_SPRITE_URLS, 4).then(() => preloadBatch(restUrls, 3));
+}
+
+export function resetSpriteCacheForTests(): void {
+  imageCache.clear();
+  preloadStarted = false;
 }

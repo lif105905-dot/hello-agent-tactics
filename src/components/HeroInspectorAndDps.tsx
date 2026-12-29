@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { BookOpen, Flame, Shield, Swords, Trash2, Wrench, X } from 'lucide-react';
 import { ITEMS } from '../data/items';
-import { getUnitSpriteUrl } from '../data/sprites';
+import { getUnitSpriteUrl, retryImageElement } from '../data/sprites';
 import { hexToRgba, TRAITS } from '../data/traits';
 import { UNITS } from '../data/units';
 import { getSellValue } from '../engine/shop';
@@ -53,6 +53,7 @@ export const HeroInspectorAndDps: React.FC<HeroInspectorAndDpsProps> = ({
                 <img
                   src={getUnitSpriteUrl(u.defId, 'player')}
                   alt={u.name}
+                  onError={(e) => retryImageElement(e.currentTarget)}
                   className="w-7 h-7 rounded-lg object-contain bg-amber-50/90 border border-amber-200 shrink-0"
                 />
                 <div className="flex-1 min-w-0">
@@ -95,6 +96,7 @@ export const HeroInspectorAndDps: React.FC<HeroInspectorAndDpsProps> = ({
           <img
             src={getUnitSpriteUrl(def.id, 'player')}
             alt={def.name}
+            onError={(e) => retryImageElement(e.currentTarget)}
             className="w-14 h-14 object-contain"
           />
         </div>
