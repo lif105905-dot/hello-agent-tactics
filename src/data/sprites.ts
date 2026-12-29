@@ -112,6 +112,12 @@ export const ENEMY_SPRITE_KEYS = [
   'boss_singularity',
 ] as const;
 
+export type EnemySpriteKey = (typeof ENEMY_SPRITE_KEYS)[number];
+
+export function getEnemySpriteUrlByKey(spriteKey: EnemySpriteKey): string {
+  return resolveAssetUrl(`assets/sprites/${spriteKey}.webp`);
+}
+
 export function getUnitSpriteUrl(defId: string, team: 'player' | 'enemy' = 'player'): string {
   if (team === 'enemy') {
     const key = ENEMY_SPRITE_MAP[defId] ?? 'slime';

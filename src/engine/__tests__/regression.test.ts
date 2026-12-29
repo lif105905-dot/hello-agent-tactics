@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { sfx } from '../../audio/sfx';
 import { ACT_DEFINITIONS, BLUEPRINTS, CHAPTER_INDEX, getActForWave } from '../../data/blueprints';
 import { GLOSSARY_CATEGORY_META, GLOSSARY_ENTRIES } from '../../data/glossary';
+import { MONSTER_BESTIARY } from '../../data/monsters';
 import { PROMPT_COMMANDS } from '../../data/promptCommands';
-import { getUnitSpriteUrl, retryImageElement } from '../../data/sprites';
+import { ENEMY_SPRITE_KEYS, getEnemySpriteUrlByKey, getUnitSpriteUrl, retryImageElement } from '../../data/sprites';
 import { hexToRgba, ORIGIN_TRAITS, ROLE_TRAITS, TRAIT_LIST } from '../../data/traits';
 import { UNITS } from '../../data/units';
 import { WAVES } from '../../data/waves';
@@ -248,6 +249,35 @@ describe('Historical Optimization Regression Suite', () => {
     } finally {
       if (prev === undefined) delete g.__OFFLINE_ASSETS__;
       else g.__OFFLINE_ASSETS__ = prev;
+    }
+  });
+
+  it('M8: covers every enemy sprite in monster bestiary with valid waves, real-world bugs, and counter heroes', () => {
+    const keys = MONSTER_BESTIARY.map((m) => m.spriteKey);
+    expect(new Set(keys).size).toBe(ENEMY_SPRITE_KEYS.length);
+    for (const key of ENEMY_SPRITE_KEYS) {
+      expect(keys).toContain(key);
+      expect(getEnemySpriteUrlByKey(key).endsWith(`assets/sprites/${key}.webp`)).toBe(true);
+    }
+
+    expect(MONSTER_BESTIARY.filter((m) => m.category === 'mob').length).toBe(6);
+    expect(MONSTER_BESTIARY.filter((m) => m.category === 'boss').length).toBe(4);
+
+    for (const monster of MONSTER_BESTIARY) {
+      expect(monster.name.length).toBeGreaterThan(0);
+      expect(monster.bugTag.length).toBeGreaterThan(0);
+      expect(monster.inGameMechanic.length).toBeGreaterThan(0);
+      expect(monster.realWorldBug.length).toBeGreaterThan(0);
+      expect(monster.counterStrategy.length).toBeGreaterThan(0);
+      expect(monster.appearWaves.length).toBeGreaterThan(0);
+      for (const w of monster.appearWaves) {
+        expect(w).toBeGreaterThanOrEqual(1);
+        expect(w).toBeLessThanOrEqual(16);
+      }
+      expect(monster.counterUnitIds.length).toBeGreaterThan(0);
+      for (const uid of monster.counterUnitIds) {
+        expect(UNITS[uid]).toBeDefined();
+      }
     }
   });
 });

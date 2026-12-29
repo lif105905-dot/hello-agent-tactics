@@ -7,13 +7,14 @@ import {
   GlossaryCategory,
 } from '../data/glossary';
 import { ALL_ITEMS, ITEMS } from '../data/items';
-import { getUnitSpriteUrl, retryImageElement } from '../data/sprites';
+import { MONSTER_BESTIARY, MonsterCategory } from '../data/monsters';
+import { getEnemySpriteUrlByKey, getUnitSpriteUrl, retryImageElement } from '../data/sprites';
 import { hexToRgba, TRAITS } from '../data/traits';
 import { UNIT_LIST, UNITS } from '../data/units';
 import { WAVES } from '../data/waves';
 import { CodexProgress } from '../types/game';
 
-export type CodexTab = 'units' | 'items' | 'chapters' | 'glossary';
+export type CodexTab = 'units' | 'monsters' | 'items' | 'chapters' | 'glossary';
 
 interface CodexDrawerProps {
   open: boolean;
@@ -29,8 +30,25 @@ export const CodexDrawer: React.FC<CodexDrawerProps> = ({
   onClose,
 }) => {
   const [tab, setTab] = useState<CodexTab>(initialTab);
+  const [monsterCategory, setMonsterCategory] = useState<MonsterCategory | 'all'>('all');
   const [glossaryQuery, setGlossaryQuery] = useState('');
   const [glossaryCategory, setGlossaryCategory] = useState<GlossaryCategory | 'all'>('all');
+
+  const defeatedMonsterCount = useMemo(
+    () =>
+      MONSTER_BESTIARY.filter((m) =>
+        m.appearWaves.some((w) => codex.clearedWaves.includes(w)),
+      ).length,
+    [codex.clearedWaves],
+  );
+
+  const filteredMonsters = useMemo(
+    () =>
+      monsterCategory === 'all'
+        ? MONSTER_BESTIARY
+        : MONSTER_BESTIARY.filter((m) => m.category === monsterCategory),
+    [monsterCategory],
+  );
 
   useEffect(() => {
     if (open) {
@@ -71,9 +89,9 @@ export const CodexDrawer: React.FC<CodexDrawerProps> = ({
                 {tab === 'glossary' ? '智能体与提示词专业术语表' : 'Hello-Agents 智能体图鉴'}
               </h2>
               <div className="text-[11px] font-semibold text-slate-600">
-                已解锁英雄 {codex.unlockedUnitIds.length}/{UNIT_LIST.length} · 已合成插件{' '}
-                {codex.craftedItemIds.length}/10 · 通关 {codex.clearedWaves.length}/{WAVES.length} · 收录术语{' '}
-                {GLOSSARY_ENTRIES.length} 条
+                已解锁英雄 {codex.unlockedUnitIds.length}/{UNIT_LIST.length} · 已击败野怪{' '}
+                {defeatedMonsterCount}/{MONSTER_BESTIARY.length} · 已合成插件{' '}
+                {codex.craftedItemIds.length}/10 · 通关 {codex.clearedWaves.length}/{WAVES.length}
               </div>
             </div>
           </div>
@@ -85,11 +103,12 @@ export const CodexDrawer: React.FC<CodexDrawerProps> = ({
           </button>
         </div>
 
-        {/* 4 Focused Tabs */}
+        {/* 5 Focused Tabs */}
         <div className="px-5 py-2.5 border-b border-slate-200 flex flex-wrap gap-2 bg-white">
           {(
             [
               ['units', `智能体英雄 (${UNIT_LIST.length})`],
+              ['monsters', `野怪图鉴 (${MONSTER_BESTIARY.length})`],
               ['items', `插件合成表 (${ALL_ITEMS.length})`],
               ['glossary', `专业术语表 (${GLOSSARY_ENTRIES.length})`],
               ['chapters', `全书 16 章脉络 (${CHAPTER_INDEX.length})`],
@@ -102,7 +121,9 @@ export const CodexDrawer: React.FC<CodexDrawerProps> = ({
                 tab === key
                   ? key === 'glossary'
                     ? 'bg-sky-100 text-sky-900 border border-sky-400'
-                    : 'bg-amber-100 text-amber-900 border border-amber-400'
+                    : key === 'monsters'
+                      ? 'bg-rose-100 text-rose-900 border border-rose-400'
+                      : 'bg-amber-100 text-amber-900 border border-amber-400'
                   : 'bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200'
               }`}
             >
@@ -110,6 +131,38 @@ export const CodexDrawer: React.FC<CodexDrawerProps> = ({
             </button>
           ))}
         </div>
+
+        {/* Monster Bestiary Sticky Filter Bar */}
+        {tab === 'monsters' && (
+          <div className="px-5 py-2.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ['all', `全部野怪 (${MONSTER_BESTIARY.length})`],
+                  ['mob', `故障小怪 (${MONSTER_BESTIARY.filter((m) => m.category === 'mob').length})`],
+                  ['boss', `生产 Boss (${MONSTER_BESTIARY.filter((m) => m.category === 'boss').length})`],
+                ] as const
+              ).map(([cat, label]) => (
+                <button
+                  key={cat}
+                  onClick={() => setMonsterCategory(cat)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition ${
+                    monsterCategory === cat
+                      ? cat === 'boss'
+                        ? 'bg-rose-600 text-white border-rose-600'
+                        : 'bg-slate-800 text-white border-slate-800'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-400'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] font-bold text-rose-700">
+              游戏里的怪 = 现实 AI 项目的典型 Bug
+            </span>
+          </div>
+        )}
 
         {/* Glossary Sticky Search & Category Filter Bar */}
         {tab === 'glossary' && (
@@ -227,6 +280,116 @@ export const CodexDrawer: React.FC<CodexDrawerProps> = ({
                     <pre className="text-[10px] bg-slate-900 rounded-lg p-2 text-cyan-200 overflow-x-auto">
                       {u.pythonSnippet}
                     </pre>
+                  </div>
+                </div>
+              );
+            })}
+
+          {tab === 'monsters' &&
+            filteredMonsters.map((m) => {
+              const defeated = m.appearWaves.some((w) => codex.clearedWaves.includes(w));
+              const isBoss = m.category === 'boss';
+              return (
+                <div
+                  key={m.id}
+                  className={`rounded-2xl border p-3.5 flex gap-3.5 shadow-sm ${
+                    isBoss
+                      ? 'bg-gradient-to-br from-white via-rose-50/40 to-amber-50/50 border-rose-300'
+                      : 'bg-white border-amber-200/90'
+                  }`}
+                >
+                  <div
+                    className={`w-16 h-16 rounded-xl border-2 flex items-center justify-center shrink-0 overflow-hidden ${
+                      isBoss
+                        ? 'border-rose-400 bg-gradient-to-b from-rose-50 to-amber-50'
+                        : 'border-amber-300 bg-gradient-to-b from-amber-50 to-rose-50/50'
+                    }`}
+                  >
+                    <img
+                      src={getEnemySpriteUrlByKey(m.spriteKey)}
+                      alt={m.name}
+                      onError={(e) => retryImageElement(e.currentTarget)}
+                      className="w-16 h-16 object-contain"
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-sm font-black text-slate-900">{m.name}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                            isBoss
+                              ? 'bg-rose-600 text-white'
+                              : 'bg-amber-100 text-amber-900 border border-amber-300'
+                          }`}
+                        >
+                          {isBoss ? '生产 BOSS' : '故障小怪'}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-[10px] font-extrabold">
+                          现实 Bug · {m.bugTag}
+                        </span>
+                      </div>
+                      <span
+                        className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded shrink-0 ${
+                          defeated
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {defeated ? '已击败' : m.signatureLabel}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-slate-500 font-semibold">
+                      <span className="font-mono">{m.enTag}</span>
+                      <span>·</span>
+                      <span>代表波次：{m.signatureLabel}</span>
+                      {m.aliases.length > 0 && (
+                        <>
+                          <span>·</span>
+                          <span>同类变体：{m.aliases.join(' / ')}</span>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] leading-relaxed">
+                      <div className="rounded-lg bg-rose-50/80 border border-rose-200/80 px-2.5 py-1.5 text-rose-950">
+                        <span className="font-extrabold text-rose-800">游戏招式：</span>
+                        {m.inGameMechanic}
+                      </div>
+                      <div className="rounded-lg bg-amber-50/85 border border-amber-200/85 px-2.5 py-1.5 text-amber-950">
+                        <span className="font-extrabold text-amber-800">现实 AI Bug：</span>
+                        {m.realWorldBug}
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg bg-emerald-50/80 border border-emerald-200/90 px-2.5 py-1.5 text-[11px] text-emerald-950 space-y-1.5">
+                      <div>
+                        <span className="font-extrabold text-emerald-800">工程破局：</span>
+                        {m.counterStrategy}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="text-[10px] font-extrabold text-emerald-700">推荐克制：</span>
+                        {m.counterUnitIds.map((uid) => {
+                          const u = UNITS[uid];
+                          if (!u) return null;
+                          return (
+                            <span
+                              key={uid}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white border border-emerald-200 text-[10px] font-bold text-emerald-900"
+                            >
+                              <img
+                                src={getUnitSpriteUrl(u.id, 'player')}
+                                alt={u.name}
+                                onError={(e) => retryImageElement(e.currentTarget)}
+                                className="w-4 h-4 object-contain"
+                              />
+                              {u.name}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 </div>
               );
