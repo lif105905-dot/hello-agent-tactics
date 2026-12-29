@@ -8,7 +8,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify": "node scripts/verify-release.mjs",
     "balance": "tsx scripts/benchmark-and-balance.ts"
   },
   "dependencies": {

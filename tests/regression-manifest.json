@@ -1,0 +1,29 @@
+{
+  "description": "Append-only locked regression baseline for Hello-Agent Tactics. Never delete, weaken, rename away, or skip listed tests.",
+  "maxImageBytes": 1258291,
+  "minTestCount": 22,
+  "requiredTests": [
+    "Hex Grid & Pathfinding computes exact odd-r hex distance and adjacency",
+    "Hex Grid & Pathfinding finds BFS detour around occupied hexes",
+    "Architecture Bus Wiring & Traits wires Tool Bus (including LowCode & LangGraph), GSSC Pipe, Reflect Arc, and A2A Mesh",
+    "Architecture Bus Wiring & Traits deduplicates identical units when counting trait tiers",
+    "16-Wave Campaign, 18-Hero Roster & Shop Scaling covers 16 waves, 18 heroes, 4 prompt trial waves, and Level 8 odds",
+    "16-Wave Campaign, 18-Hero Roster & Shop Scaling auto-combines base Prompt items and generates production System Prompts",
+    "16-Wave Campaign, 18-Hero Roster & Shop Scaling combines base plugins directly inside itemBag and rejects invalid combinations",
+    "16-Wave Campaign, 18-Hero Roster & Shop Scaling resolves 3-of-a-kind star-up keeping board unit and inheriting items safely",
+    "16-Wave Campaign, 18-Hero Roster & Shop Scaling respects wave progressive unlock in campaign mode",
+    "Deterministic Combat Physics & Pedagogical Causality reproduces byte-identical metrics given the same seed",
+    "Deterministic Combat Physics & Pedagogical Causality proves GSSC Compressor slashes Context Peak on Wave 9 Context Worm",
+    "Deterministic Combat Physics & Pedagogical Causality proves Good Prompt Command outperforms Trap Prompt Command causally on Wave 10",
+    "Deterministic Combat Physics & Pedagogical Causality proves XML Firewall & A2A block Wave 16 Final Singularity Prompt Injection hijacks",
+    "Deterministic Combat Physics & Pedagogical Causality activates dual-axis role traits, summons A2A drone at 4 Protocol, and diagnoses naive defeats",
+    "Sprite Asset Integrity & Resilient Loader maps arena background and every hero/enemy sprite to compressed WebP paths",
+    "Sprite Asset Integrity & Resilient Loader returns synchronously cached images and retries failed loads after backoff",
+    "Historical Optimization Regression Suite M1: computes accurate sell refunds, interest caps, and full-bench star-up purchases",
+    "Historical Optimization Regression Suite M2: keeps 4 acts contiguous across 16 waves, valid blueprints, and full 16-chapter index",
+    "Historical Optimization Regression Suite M3: preserves Boss waves and diagnoses every architectural failure category",
+    "Historical Optimization Regression Suite M4: keeps distinct trait colors, rgba conversion, and complete unique glossary entries",
+    "Historical Optimization Regression Suite M5: switches dual-phase BGM modes and mute state safely without Web Audio crashes",
+    "Historical Optimization Regression Suite M6: retries DOM sprite errors and resets retry state when React reuses img elements"
+  ]
+}
